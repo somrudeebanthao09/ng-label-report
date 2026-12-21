@@ -34,9 +34,8 @@ function doGet(e) {
     const reports = outReports.concat(inReports).sort((a, b) => {
       return String(b.recordedAt || b.date || '').localeCompare(String(a.recordedAt || a.date || ''));
     });
-    const localMaster = readPartMaster(masterSheet);
-    const partSheetMaster = readPartSheet(ss);
-    const partMaster = mergePartMasters(partSheetMaster, localMaster);
+    const skipMaster = e && e.parameter && e.parameter.skipMaster === '1';
+    const partMaster = skipMaster ? null : mergePartMasters(readPartSheet(ss), readPartMaster(masterSheet));
     const recorders = readRecorders(recorderSheet);
 
     return jsonResponse({
@@ -155,12 +154,9 @@ function doPost(e) {
       reportSheet.appendRow(rowValues);
     }
 
-    // Auto-save new Part -> Description & Specification into Part_Master for future auto-fill
-    if (partVal && (descVal || specVal)) {
+    // Auto-save only truly new Part -> Description & Specification into Part_Master
+    if (data.isNewPart && partVal && (descVal || specVal)) {
       upsertPartMaster(masterSheet, partVal, descVal, specVal);
-    }
-    if (recordedByVal) {
-      addRecorderName(recorderSheet, recordedByVal);
     }
 
     return jsonResponse({
@@ -294,18 +290,42 @@ function syncStatusBetweenSheets(reportSheet, outSheet, partVal, lotVal, problem
   });
 }
 
-function getOrCreateFolder(parent, name) {
+function getOrCreateFolder(parent, name, sharePublic) {
   const safeName = String(name || 'Unknown').replace(/[\\/:*?"<>|]/g, '-').trim() || 'Unknown';
   const it = parent.getFoldersByName(safeName);
   if (it.hasNext()) return it.next();
-  return parent.createFolder(safeName);
+  const folder = parent.createFolder(safeName);
+  if (sharePublic) {
+    try {
+      folder.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
+    } catch (e) {
+      Logger.log('Folder share skipped: ' + e);
+    }
+  }
+  return folder;
 }
 
 // Save photos to Drive: <SheetName> / <Date> / <Rework|Scrap|รอ QA Confirm> / <Date>_<Location>[_OUT].jpg
 function savePhotosToDrive(sheetName, dateVal, problemVal, locationVal, photosArr, typeVal) {
-  const rootFolder = getOrCreateFolder(DriveApp.getRootFolder(), sheetName || 'NG Report System');
-  const dateFolder = getOrCreateFolder(rootFolder, dateVal || 'NoDate');
-  const probFolder = getOrCreateFolder(dateFolder, problemVal || 'รอ QA Confirm');
+  const cache = CacheService.getScriptCache();
+  const cacheKey = 'fld_' + [sheetName, dateVal, problemVal].join('_').replace(/[^a-zA-Z0-9_\u0E00-\u0E7F-]/g, '').slice(0, 120);
+  let probFolder = null;
+  const cachedId = cache.get(cacheKey);
+  if (cachedId) {
+    try {
+      probFolder = DriveApp.getFolderById(cachedId);
+    } catch (e) {
+      probFolder = null;
+    }
+  }
+  if (!probFolder) {
+    const rootFolder = getOrCreateFolder(DriveApp.getRootFolder(), sheetName || 'NG Report System', false);
+    const dateFolder = getOrCreateFolder(rootFolder, dateVal || 'NoDate', false);
+    probFolder = getOrCreateFolder(dateFolder, problemVal || 'รอ QA Confirm', true);
+    try {
+      cache.put(cacheKey, probFolder.getId(), 21600); // 6 hours
+    } catch (e) {}
+  }
 
   const safeDate = String(dateVal || 'NoDate').replace(/[\\/:*?"<>|]/g, '-').trim();
   const safeLoc = String(locationVal || 'NoLocation').replace(/[\\/:*?"<>|]/g, '-').trim() || 'NoLocation';
@@ -323,11 +343,6 @@ function savePhotosToDrive(sheetName, dateVal, problemVal, locationVal, photosAr
     const fileName = safeDate + '_' + safeLoc + typeTag + suffix + '.jpg';
     const blob = Utilities.newBlob(Utilities.base64Decode(dataPart), mime, fileName);
     const file = probFolder.createFile(blob);
-    try {
-      file.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
-    } catch (e) {
-      Logger.log('Share setting skipped: ' + e);
-    }
     urls.push(file.getUrl());
   });
 

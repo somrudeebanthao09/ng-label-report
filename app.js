@@ -556,7 +556,7 @@
       showToast('กล้องยังไม่พร้อม กรุณารอสักครู่หรือใช้ปุ่มกล้องมือถือ', 'error');
       return;
     }
-    const maxW = 1280;
+    const maxW = 960;
     const scale = Math.min(1, maxW / video.videoWidth);
     const w = Math.round(video.videoWidth * scale);
     const h = Math.round(video.videoHeight * scale);
@@ -564,7 +564,7 @@
     els.photoCanvas.height = h;
     const ctx = els.photoCanvas.getContext('2d');
     ctx.drawImage(video, 0, 0, w, h);
-    const dataUrl = els.photoCanvas.toDataURL('image/jpeg', 0.78);
+    const dataUrl = els.photoCanvas.toDataURL('image/jpeg', 0.65);
     state.photos.push(dataUrl);
     renderPhotoPreviews();
 
@@ -579,7 +579,7 @@
       reader.onload = () => {
         const img = new Image();
         img.onload = () => {
-          const maxW = 1280;
+          const maxW = 960;
           const scale = Math.min(1, maxW / img.width);
           const w = Math.round(img.width * scale);
           const h = Math.round(img.height * scale);
@@ -587,7 +587,7 @@
           els.photoCanvas.height = h;
           const ctx = els.photoCanvas.getContext('2d');
           ctx.drawImage(img, 0, 0, w, h);
-          resolve(els.photoCanvas.toDataURL('image/jpeg', 0.78));
+          resolve(els.photoCanvas.toDataURL('image/jpeg', 0.65));
         };
         img.onerror = reject;
         img.src = reader.result;
@@ -728,7 +728,7 @@
     }
   }
 
-  async function fetchFromGoogleSheet() {
+  async function fetchFromGoogleSheet(skipMaster = false) {
     if (!state.gasUrl) {
       renderTable();
       return;
@@ -737,7 +737,9 @@
     els.refreshBtn.disabled = true;
     els.refreshBtn.textContent = 'กำลังโหลด...';
     try {
-      const res = await fetch(state.gasUrl, { method: 'GET' });
+      const sep = state.gasUrl.includes('?') ? '&' : '?';
+      const url = skipMaster ? `${state.gasUrl}${sep}skipMaster=1` : state.gasUrl;
+      const res = await fetch(url, { method: 'GET' });
       const data = await res.json();
       if (data.status === 'ok') {
         state.reports = Array.isArray(data.reports) ? data.reports : [];
@@ -773,6 +775,9 @@
   }
 
   async function submitToGoogleSheet(payload) {
+    const existingInfo = lookupPartInfo(payload.part);
+    payload.isNewPart = !existingInfo.description && !existingInfo.specification;
+
     // Save Part Master locally
     if (payload.part && (payload.description || payload.specification)) {
       state.partMaster[payload.part] = { d: payload.description, s: payload.specification };
@@ -1324,7 +1329,7 @@
         const data = await res.json();
         if (data.status === 'ok') {
           showToast(`QA Confirm เป็น ${probVal} สำเร็จ!`, 'success');
-          await fetchFromGoogleSheet();
+          await fetchFromGoogleSheet(true);
           els.resetFormBtn.click();
         } else {
           throw new Error(data.message || 'QA Confirm failed');
@@ -1396,7 +1401,7 @@
     renderTable();
   });
 
-  els.refreshBtn.addEventListener('click', fetchFromGoogleSheet);
+  els.refreshBtn.addEventListener('click', () => fetchFromGoogleSheet(false));
   els.exportExcelBtn.addEventListener('click', exportToExcel);
   if (els.exportAllStatusBtn) {
     els.exportAllStatusBtn.addEventListener('click', exportAllStatusesExcel);
@@ -1645,14 +1650,15 @@
   updateConnectionUI();
   loadStaticPartMaster();
   if (state.gasUrl) {
-    fetchFromGoogleSheet();
+    // Fast initial load using part-master.json; skipMaster=1 loads reports in <1s
+    fetchFromGoogleSheet(true);
   } else {
     renderTable();
   }
 
   async function loadStaticPartMaster() {
     try {
-      const res = await fetch('part-master.json?v=20');
+      const res = await fetch('part-master.json?v=21');
       if (!res.ok) return;
       const staticMap = await res.json();
       if (staticMap && typeof staticMap === 'object') {
