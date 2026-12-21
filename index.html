@@ -6,7 +6,7 @@
   <title>NG Label Report System — Scan &amp; Export</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+Thai:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Thai:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="styles.css" />
   <!-- QR Code Camera Scanner -->
   <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js" defer></script>
@@ -154,9 +154,16 @@
           </div>
         </div>
 
-        <div class="field">
-          <label for="remarkInput" class="label">Remark (หมายเหตุ)</label>
-          <textarea id="remarkInput" class="input textarea" rows="2" placeholder="ระบุอาการเสีย หรือหมายเหตุเพิ่มเติม (ถ้ามี)"></textarea>
+        <div class="form-row two-col">
+          <div class="field">
+            <label for="recordedByInput" class="label">ชื่อผู้บันทึก (Recorded By) <span class="required">*</span></label>
+            <input id="recordedByInput" type="text" class="input" placeholder="เช่น สมฤดี / แผนก QC" required />
+          </div>
+
+          <div class="field">
+            <label for="remarkInput" class="label">Remark (หมายเหตุ)</label>
+            <input id="remarkInput" type="text" class="input" placeholder="ระบุอาการเสีย / หมายเหตุ (ถ้ามี)" />
+          </div>
         </div>
 
         <div class="form-actions">
@@ -237,11 +244,12 @@
               <th>Lot Number</th>
               <th>Problem</th>
               <th>Remark</th>
+              <th>ผู้บันทึก</th>
             </tr>
           </thead>
           <tbody id="reportTableBody">
             <tr>
-              <td colspan="7" class="empty-cell">ยังไม่มีข้อมูล NG</td>
+              <td colspan="8" class="empty-cell">ยังไม่มีข้อมูล NG</td>
             </tr>
           </tbody>
         </table>

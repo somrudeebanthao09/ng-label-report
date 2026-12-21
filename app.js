@@ -10,7 +10,8 @@
   const STORAGE_KEYS = {
     GAS_URL: 'ng_report_gas_url',
     REPORTS: 'ng_report_local_records',
-    PART_MASTER: 'ng_report_part_master'
+    PART_MASTER: 'ng_report_part_master',
+    RECORDER_NAME: 'ng_report_recorder_name'
   };
 
   // Seed Part Master from user's label sample
@@ -39,6 +40,7 @@
     qtyInput: document.getElementById('qtyInput'),
     labelQtyHint: document.getElementById('labelQtyHint'),
     lotInput: document.getElementById('lotInput'),
+    recordedByInput: document.getElementById('recordedByInput'),
     remarkInput: document.getElementById('remarkInput'),
     submitBtn: document.getElementById('submitBtn'),
     resetFormBtn: document.getElementById('resetFormBtn'),
@@ -347,7 +349,7 @@
       if (to && rowDate > to) return false;
       if (prob !== 'ALL' && row.problem !== prob) return false;
       if (query) {
-        const hay = `${row.part} ${row.description} ${row.lotNumber} ${row.remark}`.toLowerCase();
+        const hay = `${row.part} ${row.description} ${row.lotNumber} ${row.remark} ${row.recordedBy || ''}`.toLowerCase();
         if (!hay.includes(query)) return false;
       }
       return true;
@@ -389,7 +391,7 @@
     els.kpiScrap.textContent = `${scrapCount.toLocaleString()} / ${scrapQty.toLocaleString()}`;
 
     if (rows.length === 0) {
-      els.reportTableBody.innerHTML = '<tr><td colspan="7" class="empty-cell">ยังไม่มีข้อมูล NG ที่ตรงกับตัวกรอง</td></tr>';
+      els.reportTableBody.innerHTML = '<tr><td colspan="8" class="empty-cell">ยังไม่มีข้อมูล NG ที่ตรงกับตัวกรอง</td></tr>';
       return;
     }
 
@@ -404,6 +406,7 @@
           <td class="input-mono">${escapeHtml(r.lotNumber)}</td>
           <td><span class="tag ${tagClass}">${escapeHtml(r.problem)}</span></td>
           <td>${escapeHtml(r.remark)}</td>
+          <td>${escapeHtml(r.recordedBy || '-')}</td>
         </tr>
       `;
     }).join('');
@@ -431,7 +434,8 @@
       'QTY': Number(r.qty) || 0,
       'Lot Number': r.lotNumber || '',
       'Problem': r.problem || '',
-      'Remark': r.remark || ''
+      'Remark': r.remark || '',
+      'Recorded By': r.recordedBy || ''
     }));
 
     const ws = XLSX.utils.json_to_sheet(excelRows);
@@ -442,7 +446,8 @@
       { wch: 10 }, // QTY
       { wch: 16 }, // Lot Number
       { wch: 12 }, // Problem
-      { wch: 28 }  // Remark
+      { wch: 24 }, // Remark
+      { wch: 18 }  // Recorded By
     ];
 
     const wb = XLSX.utils.book_new();
@@ -499,7 +504,8 @@
       qty: Number(els.qtyInput.value),
       lotNumber: els.lotInput.value.trim(),
       problem: problemEl ? problemEl.value : '',
-      remark: els.remarkInput.value.trim()
+      remark: els.remarkInput.value.trim(),
+      recordedBy: els.recordedByInput.value.trim()
     };
 
     if (!payload.date) {
@@ -526,6 +532,13 @@
       showToast('กรุณาเลือกประเภทปัญหา (Rework หรือ Scrap)', 'error');
       return;
     }
+    if (!payload.recordedBy) {
+      showToast('กรุณาระบุชื่อผู้บันทึก (Recorded By)', 'error');
+      els.recordedByInput.focus();
+      return;
+    }
+
+    localStorage.setItem(STORAGE_KEYS.RECORDER_NAME, payload.recordedBy);
 
     const ok = await submitToGoogleSheet(payload);
     if (ok) {
@@ -605,6 +618,10 @@
   });
 
   // Initialize
+  const savedRecorder = localStorage.getItem(STORAGE_KEYS.RECORDER_NAME);
+  if (savedRecorder) {
+    els.recordedByInput.value = savedRecorder;
+  }
   updateConnectionUI();
   if (state.gasUrl) {
     fetchFromGoogleSheet();

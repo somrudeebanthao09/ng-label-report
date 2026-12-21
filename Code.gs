@@ -17,7 +17,7 @@ function doGet(e) {
   try {
     const ss = SpreadsheetApp.getActiveSpreadsheet();
     const reportSheet = getOrCreateSheet(ss, SHEET_REPORTS, [
-      'Date', 'Part', 'Description', 'QTY', 'Lot Number', 'Problem', 'Remark', 'Recorded At'
+      'Date', 'Part', 'Description', 'QTY', 'Lot Number', 'Problem', 'Remark', 'Recorded By', 'Recorded At'
     ]);
     const masterSheet = getOrCreateSheet(ss, SHEET_PART_MASTER, [
       'Part', 'Description', 'Specification'
@@ -43,7 +43,7 @@ function doPost(e) {
 
     const ss = SpreadsheetApp.getActiveSpreadsheet();
     const reportSheet = getOrCreateSheet(ss, SHEET_REPORTS, [
-      'Date', 'Part', 'Description', 'QTY', 'Lot Number', 'Problem', 'Remark', 'Recorded At'
+      'Date', 'Part', 'Description', 'QTY', 'Lot Number', 'Problem', 'Remark', 'Recorded By', 'Recorded At'
     ]);
     const masterSheet = getOrCreateSheet(ss, SHEET_PART_MASTER, [
       'Part', 'Description', 'Specification'
@@ -56,6 +56,7 @@ function doPost(e) {
     const lotVal = String(data.lotNumber || '').trim();
     const problemVal = String(data.problem || '').trim();
     const remarkVal = String(data.remark || '').trim();
+    const recordedByVal = String(data.recordedBy || '').trim();
     const recordedAt = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyy-MM-dd HH:mm:ss');
 
     if (!partVal || !lotVal || !problemVal || qtyVal <= 0) {
@@ -70,6 +71,7 @@ function doPost(e) {
       lotVal,
       problemVal,
       remarkVal,
+      recordedByVal,
       recordedAt
     ]);
 
@@ -89,6 +91,7 @@ function doPost(e) {
         lotNumber: lotVal,
         problem: problemVal,
         remark: remarkVal,
+        recordedBy: recordedByVal,
         recordedAt: recordedAt
       }
     });
@@ -111,7 +114,7 @@ function getOrCreateSheet(ss, name, headers) {
 function readReports(sheet) {
   const lastRow = sheet.getLastRow();
   if (lastRow <= 1) return [];
-  const values = sheet.getRange(2, 1, lastRow - 1, 8).getDisplayValues();
+  const values = sheet.getRange(2, 1, lastRow - 1, 9).getDisplayValues();
   return values
     .filter(r => r[1] || r[4]) // has Part or Lot Number
     .map(r => ({
@@ -122,7 +125,8 @@ function readReports(sheet) {
       lotNumber: r[4],
       problem: r[5],
       remark: r[6],
-      recordedAt: r[7]
+      recordedBy: r[7],
+      recordedAt: r[8]
     }))
     .reverse(); // newest first
 }
