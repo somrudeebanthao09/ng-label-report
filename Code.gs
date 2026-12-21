@@ -186,18 +186,56 @@ function readInventoryMaster() {
   const map = {};
   try {
     const invSs = SpreadsheetApp.openById(INVENTORY_SPREADSHEET_ID);
+
+    // 1. Inventory: Col A = materialCode, Col B = materialName
     const invSheet = invSs.getSheetByName(INVENTORY_SHEET_NAME);
-    if (!invSheet) return map;
-    const lastRow = invSheet.getLastRow();
-    if (lastRow <= 1) return map;
-    const values = invSheet.getRange(2, 1, lastRow - 1, 2).getDisplayValues();
-    values.forEach(r => {
-      const code = String(r[0] || '').trim();
-      const name = String(r[1] || '').trim();
-      if (code && name && !map[code]) {
-        map[code] = name;
-      }
-    });
+    if (invSheet && invSheet.getLastRow() > 1) {
+      const vals = invSheet.getRange(2, 1, invSheet.getLastRow() - 1, 2).getDisplayValues();
+      vals.forEach(r => {
+        const code = String(r[0] || '').trim();
+        const name = String(r[1] || '').trim();
+        if (code && name && !map[code]) map[code] = name;
+      });
+    }
+
+    // 2. Product_Specification: Col A = Product Code, Col B = Product Name
+    const specSheet = invSs.getSheetByName('Product_Specification');
+    if (specSheet && specSheet.getLastRow() > 1) {
+      const vals = specSheet.getRange(2, 1, specSheet.getLastRow() - 1, 2).getDisplayValues();
+      vals.forEach(r => {
+        const code = String(r[0] || '').trim();
+        const name = String(r[1] || '').trim();
+        if (code && name && !map[code]) map[code] = name;
+      });
+    }
+
+    // 3. BOM: Col B = modelCode, Col C = modelName, Col D = materialCode, Col E = materialName
+    const bomSheet = invSs.getSheetByName('BOM');
+    if (bomSheet && bomSheet.getLastRow() > 1) {
+      const vals = bomSheet.getRange(2, 2, bomSheet.getLastRow() - 1, 4).getDisplayValues();
+      vals.forEach(r => {
+        const mCode = String(r[0] || '').trim();
+        const mName = String(r[1] || '').trim();
+        const cCode = String(r[2] || '').trim();
+        const cName = String(r[3] || '').trim();
+        if (mCode && mName && !map[mCode]) map[mCode] = mName;
+        if (cCode && cName && !map[cCode]) map[cCode] = cName;
+      });
+    }
+
+    // 4. Kingdee_BOM_Raw: Col D = Product Code, Col E = Product Name, Col N = Child Item Code, Col O = Child Item Name
+    const rawBomSheet = invSs.getSheetByName('Kingdee_BOM_Raw');
+    if (rawBomSheet && rawBomSheet.getLastRow() > 1) {
+      const vals = rawBomSheet.getRange(2, 4, rawBomSheet.getLastRow() - 1, 12).getDisplayValues();
+      vals.forEach(r => {
+        const pCode = String(r[0] || '').trim();
+        const pName = String(r[1] || '').trim();
+        const cCode = String(r[10] || '').trim();
+        const cName = String(r[11] || '').trim();
+        if (pCode && pName && !map[pCode]) map[pCode] = pName;
+        if (cCode && cName && !map[cCode]) map[cCode] = cName;
+      });
+    }
   } catch (err) {
     // Fallback gracefully if external sheet access is not yet authorized
     Logger.log('Inventory read error: ' + err);
