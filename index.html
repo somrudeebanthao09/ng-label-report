@@ -2,7 +2,8 @@
 <html lang="th">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#7c3aed" />
   <title>NG Label Report System — Scan &amp; Export</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -48,7 +49,7 @@
 
   <main class="container main-grid">
     <!-- Left Column: Scan & Form -->
-    <section class="card">
+    <section id="panelScan" class="card panel-view active-panel">
       <div class="card-header">
         <div>
           <h2>1. สแกน Label (QR / Barcode)</h2>
@@ -176,7 +177,7 @@
     </section>
 
     <!-- Right Column: Summary, Table & Excel Export -->
-    <section class="card">
+    <section id="panelReports" class="card panel-view">
       <div class="card-header">
         <div>
           <h2>3. รายการ NG &amp; ส่งออก Excel</h2>
@@ -256,6 +257,19 @@
       </div>
     </section>
   </main>
+
+  <!-- Mobile Bottom Navigation -->
+  <nav class="mobile-nav" aria-label="เมนูหลักมือถือ">
+    <button type="button" class="mobile-nav-btn active" data-tab="panelScan">
+      <span class="nav-icon" aria-hidden="true">📷</span>
+      <span>สแกน &amp; บันทึก</span>
+    </button>
+    <button type="button" class="mobile-nav-btn" data-tab="panelReports">
+      <span class="nav-icon" aria-hidden="true">📊</span>
+      <span>รายการ &amp; Excel</span>
+      <span id="mobileReportBadge" class="nav-badge">0</span>
+    </button>
+  </nav>
 
   <!-- Toast Notification -->
   <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>

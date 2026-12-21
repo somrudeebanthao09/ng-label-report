@@ -63,7 +63,10 @@
     settingsModal: document.getElementById('settingsModal'),
     gasUrlInput: document.getElementById('gasUrlInput'),
     saveSettingsBtn: document.getElementById('saveSettingsBtn'),
-    copyGasBtn: document.getElementById('copyGasBtn')
+    copyGasBtn: document.getElementById('copyGasBtn'),
+    mobileNavBtns: document.querySelectorAll('.mobile-nav-btn'),
+    mobileReportBadge: document.getElementById('mobileReportBadge'),
+    panelViews: document.querySelectorAll('.panel-view')
   };
 
   let state = {
@@ -181,6 +184,12 @@
     }
 
     els.scanFeedback.textContent = `สแกนสำเร็จ: ${parsed.part}${parsed.lotNumber ? ' / Lot ' + parsed.lotNumber : ''}`;
+    const scanBox = document.querySelector('.scan-box');
+    if (scanBox) {
+      scanBox.classList.remove('scan-success-pulse');
+      void scanBox.offsetWidth;
+      scanBox.classList.add('scan-success-pulse');
+    }
     showToast(`ดึงข้อมูล Label สำเร็จ: ${parsed.part}`, 'success');
 
     // Focus QTY or Date so user can adjust NG QTY / Date quickly
@@ -389,24 +398,28 @@
     els.kpiTotalQty.textContent = totalQty.toLocaleString();
     els.kpiRework.textContent = `${reworkCount.toLocaleString()} / ${reworkQty.toLocaleString()}`;
     els.kpiScrap.textContent = `${scrapCount.toLocaleString()} / ${scrapQty.toLocaleString()}`;
+    if (els.mobileReportBadge) {
+      els.mobileReportBadge.textContent = rows.length.toLocaleString();
+    }
 
     if (rows.length === 0) {
       els.reportTableBody.innerHTML = '<tr><td colspan="8" class="empty-cell">ยังไม่มีข้อมูล NG ที่ตรงกับตัวกรอง</td></tr>';
       return;
     }
 
-    els.reportTableBody.innerHTML = rows.map(r => {
+    els.reportTableBody.innerHTML = rows.map((r, idx) => {
       const tagClass = r.problem === 'Scrap' ? 'tag-scrap' : 'tag-rework';
+      const delay = Math.min(idx * 35, 350);
       return `
-        <tr>
-          <td>${escapeHtml(r.date)}</td>
-          <td class="input-mono">${escapeHtml(r.part)}</td>
-          <td>${escapeHtml(r.description)}</td>
-          <td class="num">${(Number(r.qty) || 0).toLocaleString()}</td>
-          <td class="input-mono">${escapeHtml(r.lotNumber)}</td>
-          <td><span class="tag ${tagClass}">${escapeHtml(r.problem)}</span></td>
-          <td>${escapeHtml(r.remark)}</td>
-          <td>${escapeHtml(r.recordedBy || '-')}</td>
+        <tr style="animation-delay: ${delay}ms">
+          <td data-label="Date">${escapeHtml(r.date)}</td>
+          <td data-label="Part" class="input-mono">${escapeHtml(r.part)}</td>
+          <td data-label="Description">${escapeHtml(r.description)}</td>
+          <td data-label="QTY" class="num">${(Number(r.qty) || 0).toLocaleString()}</td>
+          <td data-label="Lot Number" class="input-mono">${escapeHtml(r.lotNumber)}</td>
+          <td data-label="Problem"><span class="tag ${tagClass}">${escapeHtml(r.problem)}</span></td>
+          <td data-label="Remark">${escapeHtml(r.remark || '-')}</td>
+          <td data-label="ผู้บันทึก">${escapeHtml(r.recordedBy || '-')}</td>
         </tr>
       `;
     }).join('');
@@ -615,6 +628,18 @@
     } catch {
       showToast('กรุณาเปิดไฟล์ Code.gs ในโปรเจกต์เพื่อคัดลอก', 'error');
     }
+  });
+
+  // Mobile Bottom Tab Switcher
+  els.mobileNavBtns.forEach(btn => {
+    btn.addEventListener('click', () => {
+      const targetId = btn.dataset.tab;
+      els.mobileNavBtns.forEach(b => b.classList.toggle('active', b === btn));
+      els.panelViews.forEach(panel => {
+        panel.classList.toggle('active-panel', panel.id === targetId);
+      });
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    });
   });
 
   // Initialize
