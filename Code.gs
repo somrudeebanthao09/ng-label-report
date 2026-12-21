@@ -36,7 +36,7 @@ function doGet(e) {
     });
     const localMaster = readPartMaster(masterSheet);
     const partSheetMaster = readPartSheet(ss);
-    const partMaster = Object.assign({}, partSheetMaster, localMaster);
+    const partMaster = mergePartMasters(partSheetMaster, localMaster);
     const recorders = readRecorders(recorderSheet);
 
     return jsonResponse({
@@ -381,6 +381,22 @@ function readPartMaster(sheet) {
     }
   });
   return map;
+}
+
+function mergePartMasters(primaryMap, secondaryMap) {
+  const out = {};
+  Object.keys(secondaryMap || {}).forEach(k => {
+    out[k] = { d: secondaryMap[k].d || '', s: secondaryMap[k].s || '' };
+  });
+  Object.keys(primaryMap || {}).forEach(k => {
+    const p = primaryMap[k] || {};
+    const prev = out[k] || {};
+    out[k] = {
+      d: p.d || prev.d || '',
+      s: p.s || prev.s || ''
+    };
+  });
+  return out;
 }
 
 function readPartSheet(ss) {

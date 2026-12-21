@@ -231,6 +231,22 @@
     };
   }
 
+  function mergeClientPartMaster(baseMap, incomingMap) {
+    const out = { ...INITIAL_PART_MASTER };
+    const addEntry = (code, val) => {
+      if (!val) return;
+      const d = typeof val === 'string' ? val : String(val.d || val.description || '').trim();
+      const s = typeof val === 'string' ? '' : String(val.s || val.specification || '').trim();
+      const prev = out[code];
+      const prevD = prev ? (typeof prev === 'string' ? prev : String(prev.d || '')) : '';
+      const prevS = prev ? (typeof prev === 'string' ? '' : String(prev.s || '')) : '';
+      out[code] = { d: d || prevD, s: s || prevS };
+    };
+    Object.entries(baseMap || {}).forEach(([k, v]) => addEntry(k, v));
+    Object.entries(incomingMap || {}).forEach(([k, v]) => addEntry(k, v));
+    return out;
+  }
+
   function lookupPartInfo(partCode) {
     const clean = String(partCode || '').trim();
     if (!clean) return { description: '', specification: '' };
@@ -720,7 +736,7 @@
       if (data.status === 'ok') {
         state.reports = Array.isArray(data.reports) ? data.reports : [];
         if (data.partMaster && typeof data.partMaster === 'object') {
-          state.partMaster = { ...INITIAL_PART_MASTER, ...state.partMaster, ...data.partMaster };
+          state.partMaster = mergeClientPartMaster(state.partMaster, data.partMaster);
           saveJson(STORAGE_KEYS.PART_MASTER, state.partMaster);
           updateConnectionUI();
           // Backfill Description & Specification if user already scanned a Part while sheet was loading
@@ -1630,11 +1646,11 @@
 
   async function loadStaticPartMaster() {
     try {
-      const res = await fetch('part-master.json?v=17');
+      const res = await fetch('part-master.json?v=18');
       if (!res.ok) return;
       const staticMap = await res.json();
       if (staticMap && typeof staticMap === 'object') {
-        state.partMaster = { ...staticMap, ...state.partMaster };
+        state.partMaster = mergeClientPartMaster(state.partMaster, staticMap);
         saveJson(STORAGE_KEYS.PART_MASTER, state.partMaster);
         updateConnectionUI();
         const currentPart = els.partInput.value.trim();
