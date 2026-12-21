@@ -25,6 +25,12 @@
     connectionBadge: document.getElementById('connectionBadge'),
     connectionText: document.getElementById('connectionText'),
     openSettingsBtn: document.getElementById('openSettingsBtn'),
+    modeInBtn: document.getElementById('modeInBtn'),
+    modeOutBtn: document.getElementById('modeOutBtn'),
+    outLookupBanner: document.getElementById('outLookupBanner'),
+    reworkSubText: document.getElementById('reworkSubText'),
+    scrapSubText: document.getElementById('scrapSubText'),
+    filterType: document.getElementById('filterType'),
     demoScanBtn: document.getElementById('demoScanBtn'),
     scanInput: document.getElementById('scanInput'),
     parseScanBtn: document.getElementById('parseScanBtn'),
@@ -90,6 +96,7 @@
   };
 
   let state = {
+    mode: 'IN', // 'IN' or 'OUT'
     gasUrl: localStorage.getItem(STORAGE_KEYS.GAS_URL) || DEFAULT_GAS_URL,
     reports: loadJson(STORAGE_KEYS.REPORTS, []),
     partMaster: { ...INITIAL_PART_MASTER, ...loadJson(STORAGE_KEYS.PART_MASTER, {}) },
@@ -238,6 +245,113 @@
     }
   }
 
+  function deriveStatus(type, problem) {
+    if (type === 'OUT') {
+      if (problem === 'Rework') return 'เอาออกไป Rework';
+      if (problem === 'Scrap') return 'ขาย/ทิ้ง';
+      return 'จ่ายออก';
+    }
+    if (problem === 'Rework') return 'รอ Rework';
+    if (problem === 'Scrap') return 'รอขาย/ทิ้ง';
+    return 'รับเข้า';
+  }
+
+  function setMode(newMode) {
+    state.mode = newMode === 'OUT' ? 'OUT' : 'IN';
+    els.modeInBtn.classList.toggle('active', state.mode === 'IN');
+    els.modeOutBtn.classList.toggle('active', state.mode === 'OUT');
+
+    if (state.mode === 'OUT') {
+      els.reworkSubText.textContent = 'เอาออกไป Rework';
+      els.scrapSubText.textContent = 'ขาย / ทิ้ง';
+      els.submitBtn.textContent = '📤 บันทึกออก (NG OUT) ลง Google Sheet';
+      els.submitBtn.classList.add('btn-out-mode');
+      lookupExistingInRecord();
+    } else {
+      els.reworkSubText.textContent = 'รอ Rework';
+      els.scrapSubText.textContent = 'รอขาย / ทิ้ง';
+      els.submitBtn.textContent = '📥 บันทึกเข้า (NG IN) ลง Google Sheet';
+      els.submitBtn.classList.remove('btn-out-mode');
+      els.outLookupBanner.classList.add('hidden');
+    }
+  }
+
+  // Lookup matching IN records when in OUT mode (by Part + Lot, or Part)
+  function lookupExistingInRecord() {
+    if (state.mode !== 'OUT') {
+      els.outLookupBanner.classList.add('hidden');
+      return;
+    }
+
+    const part = els.partInput.value.trim().toUpperCase();
+    const lot = els.lotInput.value.trim().toUpperCase();
+    if (!part) {
+      els.outLookupBanner.className = 'out-lookup-banner';
+      els.outLookupBanner.innerHTML = '📤 <strong>โหมดบันทึกออก (OUT):</strong> สแกน QR Code เดิมเพื่อดึงข้อมูลที่เคยบันทึกเข้ามาแสดง';
+      els.outLookupBanner.classList.remove('hidden');
+      return;
+    }
+
+    const matching = state.reports.filter(r => {
+      const rPart = String(r.part || '').trim().toUpperCase();
+      const rLot = String(r.lotNumber || '').trim().toUpperCase();
+      if (rPart !== part) return false;
+      if (lot && rLot && rLot !== lot) return false;
+      return true;
+    });
+
+    if (matching.length === 0) {
+      els.outLookupBanner.className = 'out-lookup-banner out-lookup-warn';
+      els.outLookupBanner.innerHTML = `⚠️ ไม่พบประวัติรับเข้า (IN) ของ <strong>${escapeHtml(els.partInput.value.trim())}</strong>${lot ? ` / Lot ${escapeHtml(els.lotInput.value.trim())}` : ''}`;
+      els.outLookupBanner.classList.remove('hidden');
+      return;
+    }
+
+    let inQty = 0;
+    let outQty = 0;
+    let latestIn = null;
+    matching.forEach(r => {
+      const t = String(r.type || 'IN').toUpperCase();
+      const q = Number(r.qty) || 0;
+      if (t === 'OUT') {
+        outQty += q;
+      } else {
+        inQty += q;
+        if (!latestIn) latestIn = r;
+      }
+    });
+
+    const remaining = Math.max(0, inQty - outQty);
+    if (latestIn) {
+      if (latestIn.specification && !els.specInput.value.trim()) {
+        els.specInput.value = latestIn.specification;
+        els.specAutoBadge.classList.remove('hidden');
+      }
+      if (latestIn.description && !els.descInput.value.trim()) {
+        els.descInput.value = latestIn.description;
+        els.descAutoBadge.classList.remove('hidden');
+      }
+      if (latestIn.lotNumber && !els.lotInput.value.trim()) {
+        els.lotInput.value = latestIn.lotNumber;
+      }
+      if (latestIn.problem) {
+        const radio = els.ngForm.querySelector(`input[name="problem"][value="${latestIn.problem}"]`);
+        if (radio) radio.checked = true;
+      }
+      if (remaining > 0) {
+        els.qtyInput.value = remaining;
+      }
+    }
+
+    const probLabel = latestIn && latestIn.problem ? deriveStatus('IN', latestIn.problem) : 'รับเข้า';
+    els.outLookupBanner.className = 'out-lookup-banner out-lookup-found';
+    els.outLookupBanner.innerHTML = `
+      ✅ <strong>พบข้อมูลเดิม:</strong> ${escapeHtml(probLabel)} • รับเข้า <strong>${inQty.toLocaleString()}</strong> | ออกแล้ว <strong>${outQty.toLocaleString()}</strong> | คงเหลือ <strong class="remain-num">${remaining.toLocaleString()}</strong>
+      ${latestIn && latestIn.remark ? `<div class="out-prev-remark">หมายเหตุเดิม: ${escapeHtml(latestIn.remark)}</div>` : ''}
+    `;
+    els.outLookupBanner.classList.remove('hidden');
+  }
+
   function applyParsedLabel(rawText) {
     const parsed = parseLabelCode(rawText);
     if (!parsed || !parsed.part) {
@@ -259,6 +373,10 @@
       els.labelQtyHint.classList.remove('hidden');
     } else {
       els.labelQtyHint.classList.add('hidden');
+    }
+
+    if (state.mode === 'OUT') {
+      lookupExistingInRecord();
     }
 
     els.scanFeedback.textContent = `สแกนสำเร็จ: ${parsed.part}${parsed.lotNumber ? ' / Lot ' + parsed.lotNumber : ''}`;
@@ -486,16 +604,19 @@
   function getFilteredReports() {
     const from = els.filterDateFrom.value;
     const to = els.filterDateTo.value;
+    const typeFilter = els.filterType ? els.filterType.value : 'ALL';
     const prob = els.filterProblem.value;
     const query = els.filterSearch.value.trim().toLowerCase();
 
     return state.reports.filter(row => {
       const rowDate = String(row.date || '').slice(0, 10);
+      const rowType = String(row.type || 'IN').toUpperCase() === 'OUT' ? 'OUT' : 'IN';
       if (from && rowDate < from) return false;
       if (to && rowDate > to) return false;
+      if (typeFilter !== 'ALL' && rowType !== typeFilter) return false;
       if (prob !== 'ALL' && row.problem !== prob) return false;
       if (query) {
-        const hay = `${row.part} ${row.specification || ''} ${row.description} ${row.lotNumber} ${row.remark} ${row.recordedBy || ''}`.toLowerCase();
+        const hay = `${row.part} ${row.specification || ''} ${row.description} ${row.lotNumber} ${row.remark} ${row.recordedBy || ''} ${row.status || ''}`.toLowerCase();
         if (!hay.includes(query)) return false;
       }
       return true;
@@ -540,22 +661,26 @@
     }
 
     if (rows.length === 0) {
-      els.reportTableBody.innerHTML = '<tr><td colspan="9" class="empty-cell">ยังไม่มีข้อมูล NG ที่ตรงกับตัวกรอง</td></tr>';
+      els.reportTableBody.innerHTML = '<tr><td colspan="10" class="empty-cell">ยังไม่มีข้อมูล NG ที่ตรงกับตัวกรอง</td></tr>';
       return;
     }
 
     els.reportTableBody.innerHTML = rows.map((r, idx) => {
-      const tagClass = r.problem === 'Scrap' ? 'tag-scrap' : 'tag-rework';
+      const rowType = String(r.type || 'IN').toUpperCase() === 'OUT' ? 'OUT' : 'IN';
+      const typeTag = rowType === 'OUT' ? 'tag-out' : 'tag-in';
+      const tagClass = r.problem === 'Scrap' ? 'tag-scrap' : r.problem === 'Rework' ? 'tag-rework' : '';
+      const statusText = r.status || deriveStatus(rowType, r.problem);
       const delay = Math.min(idx * 35, 350);
       return `
         <tr style="animation-delay: ${delay}ms">
+          <td data-label="Type"><span class="tag ${typeTag}">${rowType}</span></td>
           <td data-label="Date">${escapeHtml(r.date)}</td>
           <td data-label="Part" class="input-mono">${escapeHtml(r.part)}</td>
           <td data-label="Specification">${escapeHtml(r.specification || '-')}</td>
           <td data-label="Description">${escapeHtml(r.description)}</td>
           <td data-label="QTY" class="num">${(Number(r.qty) || 0).toLocaleString()}</td>
           <td data-label="Lot Number" class="input-mono">${escapeHtml(r.lotNumber)}</td>
-          <td data-label="Problem"><span class="tag ${tagClass}">${escapeHtml(r.problem)}</span></td>
+          <td data-label="Problem / สถานะ">${tagClass ? `<span class="tag ${tagClass}">${escapeHtml(statusText)}</span>` : escapeHtml(statusText || '-')}</td>
           <td data-label="Remark">${escapeHtml(r.remark || '-')}</td>
           <td data-label="ผู้บันทึก">${escapeHtml(r.recordedBy || '-')}</td>
         </tr>
@@ -578,20 +703,26 @@
       return;
     }
 
-    const excelRows = rows.map(r => ({
-      'Date': r.date || '',
-      'Part': r.part || '',
-      'Specification': r.specification || '',
-      'Description': r.description || '',
-      'QTY': Number(r.qty) || 0,
-      'Lot Number': r.lotNumber || '',
-      'Problem': r.problem || '',
-      'Remark': r.remark || '',
-      'Recorded By': r.recordedBy || ''
-    }));
+    const excelRows = rows.map(r => {
+      const rowType = String(r.type || 'IN').toUpperCase() === 'OUT' ? 'OUT' : 'IN';
+      return {
+        'Type': rowType,
+        'Date': r.date || '',
+        'Part': r.part || '',
+        'Specification': r.specification || '',
+        'Description': r.description || '',
+        'QTY': Number(r.qty) || 0,
+        'Lot Number': r.lotNumber || '',
+        'Problem': r.problem || '',
+        'Status': r.status || deriveStatus(rowType, r.problem),
+        'Remark': r.remark || '',
+        'Recorded By': r.recordedBy || ''
+      };
+    });
 
     const ws = XLSX.utils.json_to_sheet(excelRows);
     ws['!cols'] = [
+      { wch: 8 },  // Type
       { wch: 13 }, // Date
       { wch: 16 }, // Part
       { wch: 22 }, // Specification
@@ -599,6 +730,7 @@
       { wch: 10 }, // QTY
       { wch: 16 }, // Lot Number
       { wch: 12 }, // Problem
+      { wch: 18 }, // Status
       { wch: 24 }, // Remark
       { wch: 18 }  // Recorded By
     ];
@@ -684,6 +816,9 @@
     els.specAutoBadge.classList.toggle('hidden', !item.spec);
     els.descAutoBadge.classList.toggle('hidden', !item.desc);
     hideAllSuggestLists();
+    if (state.mode === 'OUT') {
+      lookupExistingInRecord();
+    }
   }
 
   function attachAutocomplete(inputEl, listEl) {
@@ -754,14 +889,17 @@
     e.preventDefault();
     const problemEl = els.ngForm.querySelector('input[name="problem"]:checked');
 
+    const probVal = problemEl ? problemEl.value : '';
     const payload = {
+      type: state.mode,
+      status: deriveStatus(state.mode, probVal),
       date: els.dateInput.value,
       part: els.partInput.value.trim(),
       specification: els.specInput.value.trim(),
       description: els.descInput.value.trim(),
       qty: Number(els.qtyInput.value),
       lotNumber: els.lotInput.value.trim(),
-      problem: problemEl ? problemEl.value : '',
+      problem: probVal,
       remark: els.remarkInput.value.trim(),
       recordedBy: els.recordedBySelect.value.trim()
     };
@@ -827,8 +965,15 @@
     els.scanInput.focus();
   });
 
-  // Filters
-  [els.filterDateFrom, els.filterDateTo, els.filterProblem, els.filterSearch].forEach(el => {
+  // Mode Switcher & Filters
+  els.modeInBtn.addEventListener('click', () => setMode('IN'));
+  els.modeOutBtn.addEventListener('click', () => setMode('OUT'));
+  els.lotInput.addEventListener('input', () => {
+    if (state.mode === 'OUT') lookupExistingInRecord();
+  });
+
+  [els.filterDateFrom, els.filterDateTo, els.filterType, els.filterProblem, els.filterSearch].forEach(el => {
+    if (!el) return;
     el.addEventListener('input', renderTable);
     el.addEventListener('change', renderTable);
   });
@@ -836,6 +981,7 @@
   els.clearFiltersBtn.addEventListener('click', () => {
     els.filterDateFrom.value = '';
     els.filterDateTo.value = '';
+    if (els.filterType) els.filterType.value = 'ALL';
     els.filterProblem.value = 'ALL';
     els.filterSearch.value = '';
     renderTable();
@@ -1070,6 +1216,7 @@
   });
 
   // Initialize
+  setMode('IN');
   renderRecordersDropdown(localStorage.getItem(STORAGE_KEYS.RECORDER_NAME) || 'นิตยา');
   updateConnectionUI();
   loadStaticPartMaster();
@@ -1081,7 +1228,7 @@
 
   async function loadStaticPartMaster() {
     try {
-      const res = await fetch('part-master.json?v=13');
+      const res = await fetch('part-master.json?v=14');
       if (!res.ok) return;
       const staticMap = await res.json();
       if (staticMap && typeof staticMap === 'object') {

@@ -8,12 +8,12 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Thai:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=13" />
+  <link rel="stylesheet" href="styles.css?v=14" />
   <!-- QR Code Camera Scanner -->
   <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js" defer></script>
   <!-- Excel (.xlsx) Export -->
   <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js" defer></script>
-  <script src="app.js?v=13" defer></script>
+  <script src="app.js?v=14" defer></script>
 </head>
 <body>
   <header class="topbar">
@@ -53,12 +53,24 @@
       <div class="card-header">
         <div>
           <h2>1. สแกน Label (QR / Barcode)</h2>
-          <p class="muted">รองรับเครื่องสแกน USB/Bluetooth หรือเปิดกล้องมือถือสแกน</p>
+          <p class="muted">เลือกโหมดรับเข้า (IN) หรือจ่ายออก (OUT) แล้วสแกน Label</p>
         </div>
         <button id="demoScanBtn" type="button" class="btn btn-ghost btn-sm" title="ทดสอบด้วยข้อมูลตัวอย่างจาก Label">
           ทดสอบสแกนตัวอย่าง
         </button>
       </div>
+
+      <!-- IN / OUT Mode Switcher -->
+      <div class="mode-switch" role="tablist" aria-label="ประเภทการบันทึก">
+        <button id="modeInBtn" type="button" class="mode-btn mode-in active" data-mode="IN">
+          📥 บันทึกเข้า (NG IN)
+        </button>
+        <button id="modeOutBtn" type="button" class="mode-btn mode-out" data-mode="OUT">
+          📤 บันทึกออก (NG OUT)
+        </button>
+      </div>
+
+      <div id="outLookupBanner" class="out-lookup-banner hidden" aria-live="polite"></div>
 
       <div class="scan-box">
         <button id="toggleCameraBtn" type="button" class="btn btn-primary btn-scan-hero">
@@ -173,14 +185,14 @@
               <input type="radio" name="problem" value="Rework" required />
               <span class="problem-card">
                 <strong>Rework</strong>
-                <small>งานแก้ไข / ซ่อมแซมได้</small>
+                <small id="reworkSubText">รอ Rework</small>
               </span>
             </label>
             <label class="problem-option problem-scrap">
               <input type="radio" name="problem" value="Scrap" required />
               <span class="problem-card">
                 <strong>Scrap</strong>
-                <small>งานเสีย / ทิ้งทำลาย</small>
+                <small id="scrapSubText">รอขาย / ทิ้ง</small>
               </span>
             </label>
           </div>
@@ -212,7 +224,7 @@
 
         <div class="form-actions">
           <button id="submitBtn" type="submit" class="btn btn-primary btn-lg">
-            บันทึกข้อมูลลง Google Sheet
+            📥 บันทึกเข้า (NG IN) ลง Google Sheet
           </button>
           <button id="resetFormBtn" type="button" class="btn btn-ghost">ล้างฟอร์ม</button>
         </div>
@@ -263,6 +275,14 @@
           <input id="filterDateTo" type="date" class="input input-sm" />
         </div>
         <div class="filter-item">
+          <label for="filterType" class="label-sm">รับเข้า/จ่ายออก</label>
+          <select id="filterType" class="input input-sm">
+            <option value="ALL">ทั้งหมด (All)</option>
+            <option value="IN">รับเข้า (IN)</option>
+            <option value="OUT">จ่ายออก (OUT)</option>
+          </select>
+        </div>
+        <div class="filter-item">
           <label for="filterProblem" class="label-sm">Problem</label>
           <select id="filterProblem" class="input input-sm">
             <option value="ALL">ทั้งหมด (All)</option>
@@ -281,20 +301,21 @@
         <table class="data-table">
           <thead>
             <tr>
+              <th>Type</th>
               <th>Date</th>
               <th>Part</th>
               <th>Specification</th>
               <th>Description</th>
               <th class="num">QTY</th>
               <th>Lot Number</th>
-              <th>Problem</th>
+              <th>Problem / สถานะ</th>
               <th>Remark</th>
               <th>ผู้บันทึก</th>
             </tr>
           </thead>
           <tbody id="reportTableBody">
             <tr>
-              <td colspan="9" class="empty-cell">ยังไม่มีข้อมูล NG</td>
+              <td colspan="10" class="empty-cell">ยังไม่มีข้อมูล NG</td>
             </tr>
           </tbody>
         </table>

@@ -19,7 +19,7 @@ function doGet(e) {
   try {
     const ss = SpreadsheetApp.getActiveSpreadsheet();
     const reportSheet = getOrCreateSheet(ss, SHEET_REPORTS, [
-      'Date', 'Part', 'Specification', 'Description', 'QTY', 'Lot Number', 'Problem', 'Remark', 'Recorded By', 'Recorded At'
+      'Date', 'Part', 'Specification', 'Description', 'QTY', 'Lot Number', 'Problem', 'Remark', 'Recorded By', 'Recorded At', 'Type', 'Status'
     ]);
     const masterSheet = getOrCreateSheet(ss, SHEET_PART_MASTER, [
       'Part', 'Description', 'Specification'
@@ -50,7 +50,7 @@ function doPost(e) {
 
     const ss = SpreadsheetApp.getActiveSpreadsheet();
     const reportSheet = getOrCreateSheet(ss, SHEET_REPORTS, [
-      'Date', 'Part', 'Specification', 'Description', 'QTY', 'Lot Number', 'Problem', 'Remark', 'Recorded By', 'Recorded At'
+      'Date', 'Part', 'Specification', 'Description', 'QTY', 'Lot Number', 'Problem', 'Remark', 'Recorded By', 'Recorded At', 'Type', 'Status'
     ]);
     const masterSheet = getOrCreateSheet(ss, SHEET_PART_MASTER, [
       'Part', 'Description', 'Specification'
@@ -88,6 +88,8 @@ function doPost(e) {
     const problemVal = String(data.problem || '').trim();
     const remarkVal = String(data.remark || '').trim();
     const recordedByVal = String(data.recordedBy || '').trim();
+    const typeVal = String(data.type || 'IN').trim().toUpperCase() === 'OUT' ? 'OUT' : 'IN';
+    const statusVal = String(data.status || '').trim() || deriveStatus(typeVal, problemVal);
     const recordedAt = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyy-MM-dd HH:mm:ss');
 
     if (!partVal || !lotVal || !problemVal || qtyVal <= 0) {
@@ -104,7 +106,9 @@ function doPost(e) {
       problemVal,
       remarkVal,
       recordedByVal,
-      recordedAt
+      recordedAt,
+      typeVal,
+      statusVal
     ]);
 
     // Auto-save new Part -> Description & Specification into Part_Master for future auto-fill
@@ -128,7 +132,9 @@ function doPost(e) {
         problem: problemVal,
         remark: remarkVal,
         recordedBy: recordedByVal,
-        recordedAt: recordedAt
+        recordedAt: recordedAt,
+        type: typeVal,
+        status: statusVal
       }
     });
   } catch (err) {
@@ -147,24 +153,42 @@ function getOrCreateSheet(ss, name, headers) {
   return sheet;
 }
 
+function deriveStatus(type, problem) {
+  if (type === 'OUT') {
+    if (problem === 'Rework') return 'เอาออกไป Rework';
+    if (problem === 'Scrap') return 'ขาย/ทิ้ง';
+    return 'จ่ายออก';
+  }
+  if (problem === 'Rework') return 'รอ Rework';
+  if (problem === 'Scrap') return 'รอขาย/ทิ้ง';
+  return 'รับเข้า';
+}
+
 function readReports(sheet) {
   const lastRow = sheet.getLastRow();
   if (lastRow <= 1) return [];
-  const values = sheet.getRange(2, 1, lastRow - 1, 10).getDisplayValues();
+  const values = sheet.getRange(2, 1, lastRow - 1, 12).getDisplayValues();
   return values
     .filter(r => r[1] || r[5]) // has Part or Lot Number
-    .map(r => ({
-      date: r[0],
-      part: r[1],
-      specification: r[2],
-      description: r[3],
-      qty: Number(r[4]) || 0,
-      lotNumber: r[5],
-      problem: r[6],
-      remark: r[7],
-      recordedBy: r[8],
-      recordedAt: r[9]
-    }))
+    .map(r => {
+      const type = String(r[10] || 'IN').trim().toUpperCase() === 'OUT' ? 'OUT' : 'IN';
+      const problem = r[6];
+      const status = String(r[11] || '').trim() || deriveStatus(type, problem);
+      return {
+        date: r[0],
+        part: r[1],
+        specification: r[2],
+        description: r[3],
+        qty: Number(r[4]) || 0,
+        lotNumber: r[5],
+        problem: problem,
+        remark: r[7],
+        recordedBy: r[8],
+        recordedAt: r[9],
+        type: type,
+        status: status
+      };
+    })
     .reverse(); // newest first
 }
 
