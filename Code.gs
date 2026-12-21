@@ -66,6 +66,25 @@ function doPost(e) {
     ]);
     const recorderSheet = getOrCreateSheet(ss, SHEET_RECORDERS, ['Name']);
 
+    if (data.action === 'qaConfirm') {
+      const targetPart = String(data.part || '').trim().toUpperCase();
+      const targetLot = String(data.lotNumber || '').trim().toUpperCase();
+      const targetDate = String(data.date || '').trim();
+      const newProblem = String(data.problem || '').trim();
+      const qaBy = String(data.recordedBy || '').trim();
+      const qaRemark = String(data.remark || '').trim();
+      if (!targetPart || (newProblem !== 'Rework' && newProblem !== 'Scrap')) {
+        return jsonResponse({ status: 'error', message: 'Invalid QA Confirm data' });
+      }
+      const updated = confirmQaInSheet(reportSheet, targetPart, targetLot, targetDate, newProblem, qaBy, qaRemark);
+      return jsonResponse({
+        status: updated ? 'ok' : 'error',
+        message: updated ? 'QA Confirmed successfully' : 'ไม่พบรายการรอ QA Confirm ที่ตรงกัน',
+        problem: newProblem,
+        statusText: deriveStatus('IN', newProblem)
+      });
+    }
+
     if (data.action === 'addRecorder') {
       const newName = String(data.name || '').trim();
       if (!newName) {
@@ -109,7 +128,7 @@ function doPost(e) {
 
     let photoUrlVal = '';
     if (photosArr.length > 0) {
-      photoUrlVal = savePhotosToDrive(ss.getName(), dateVal, problemVal, locationVal, photosArr);
+      photoUrlVal = savePhotosToDrive(ss.getName(), dateVal, problemVal, locationVal, photosArr, typeVal);
     }
 
     const rowValues = [
@@ -186,9 +205,48 @@ function deriveStatus(type, problem) {
     if (problem === 'Scrap') return 'ขาย/ทิ้ง';
     return 'จ่ายออก';
   }
+  if (problem === 'รอ QA Confirm') return 'รอ QA Confirm';
   if (problem === 'Rework') return 'รอ Rework';
   if (problem === 'Scrap') return 'รอขาย/ทิ้ง';
-  return 'รับเข้า';
+  return 'รอ QA Confirm';
+}
+
+function confirmQaInSheet(reportSheet, targetPart, targetLot, targetDate, newProblem, qaBy, qaRemark) {
+  const lastRow = reportSheet.getLastRow();
+  if (lastRow <= 1) return false;
+  const rows = reportSheet.getRange(2, 1, lastRow - 1, 12).getDisplayValues();
+  // Search from newest to oldest for a matching row (preferring 'รอ QA Confirm')
+  let fallbackRow = -1;
+  for (let i = rows.length - 1; i >= 0; i--) {
+    const rDate = String(rows[i][0] || '').trim();
+    const rPart = String(rows[i][1] || '').trim().toUpperCase();
+    const rLot = String(rows[i][5] || '').trim().toUpperCase();
+    const rProb = String(rows[i][6] || '').trim();
+    const rStatus = String(rows[i][11] || '').trim();
+    const matchPart = rPart === targetPart;
+    const matchLot = !targetLot || !rLot || rLot === targetLot;
+    const matchDate = !targetDate || !rDate || rDate === targetDate;
+    if (matchPart && matchLot && matchDate) {
+      if (rProb === 'รอ QA Confirm' || rStatus === 'รอ QA Confirm' || !rProb) {
+        const rowNum = i + 2;
+        reportSheet.getRange(rowNum, 7).setValue(newProblem);
+        reportSheet.getRange(rowNum, 12).setValue(deriveStatus('IN', newProblem));
+        if (qaRemark || qaBy) {
+          const oldRem = String(rows[i][7] || '').trim();
+          const note = '[QA: ' + (qaBy || 'QA') + (qaRemark ? ' - ' + qaRemark : '') + ']';
+          reportSheet.getRange(rowNum, 8).setValue(oldRem ? oldRem + ' ' + note : note);
+        }
+        return true;
+      }
+      if (fallbackRow === -1) fallbackRow = i + 2;
+    }
+  }
+  if (fallbackRow !== -1) {
+    reportSheet.getRange(fallbackRow, 7).setValue(newProblem);
+    reportSheet.getRange(fallbackRow, 12).setValue(deriveStatus('IN', newProblem));
+    return true;
+  }
+  return false;
 }
 
 function syncStatusBetweenSheets(reportSheet, outSheet, partVal, lotVal, problemVal) {
@@ -243,14 +301,15 @@ function getOrCreateFolder(parent, name) {
   return parent.createFolder(safeName);
 }
 
-// Save photos to Drive: <SheetName> / <Date> / <Rework|Scrap> / <Date>_<Location>.jpg
-function savePhotosToDrive(sheetName, dateVal, problemVal, locationVal, photosArr) {
+// Save photos to Drive: <SheetName> / <Date> / <Rework|Scrap|รอ QA Confirm> / <Date>_<Location>[_OUT].jpg
+function savePhotosToDrive(sheetName, dateVal, problemVal, locationVal, photosArr, typeVal) {
   const rootFolder = getOrCreateFolder(DriveApp.getRootFolder(), sheetName || 'NG Report System');
   const dateFolder = getOrCreateFolder(rootFolder, dateVal || 'NoDate');
-  const probFolder = getOrCreateFolder(dateFolder, problemVal || 'Other');
+  const probFolder = getOrCreateFolder(dateFolder, problemVal || 'รอ QA Confirm');
 
   const safeDate = String(dateVal || 'NoDate').replace(/[\\/:*?"<>|]/g, '-').trim();
   const safeLoc = String(locationVal || 'NoLocation').replace(/[\\/:*?"<>|]/g, '-').trim() || 'NoLocation';
+  const typeTag = typeVal === 'OUT' ? '_OUT' : '';
   const urls = [];
 
   photosArr.forEach((b64, idx) => {
@@ -261,7 +320,7 @@ function savePhotosToDrive(sheetName, dateVal, problemVal, locationVal, photosAr
     if (!dataPart) return;
 
     const suffix = photosArr.length > 1 ? '_' + (idx + 1) : '';
-    const fileName = safeDate + '_' + safeLoc + suffix + '.jpg';
+    const fileName = safeDate + '_' + safeLoc + typeTag + suffix + '.jpg';
     const blob = Utilities.newBlob(Utilities.base64Decode(dataPart), mime, fileName);
     const file = probFolder.createFile(blob);
     try {

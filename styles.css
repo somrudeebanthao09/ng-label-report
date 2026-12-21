@@ -475,6 +475,58 @@ body {
   box-shadow: 0 4px 12px rgba(0, 200, 83, 0.25);
 }
 
+.mode-switch.three-col {
+  grid-template-columns: repeat(3, 1fr);
+}
+
+.mode-btn.mode-qa.active {
+  background: linear-gradient(135deg, #2563eb 0%, #7c3aed 100%);
+  color: #fff;
+  box-shadow: 0 4px 12px rgba(37, 99, 235, 0.25);
+}
+
+.btn-qa-mode {
+  background: linear-gradient(135deg, #2563eb 0%, #7c3aed 100%) !important;
+}
+
+.problem-toggle.three-col {
+  grid-template-columns: repeat(3, 1fr);
+}
+
+@media (max-width: 520px) {
+  .mode-switch.three-col,
+  .problem-toggle.three-col {
+    grid-template-columns: 1fr;
+  }
+}
+
+.problem-qa input:checked + .problem-card {
+  background: #eff6ff;
+  border-color: #2563eb;
+  color: #1d4ed8;
+  box-shadow: 0 6px 16px rgba(37, 99, 235, 0.16);
+  animation: cardPop 0.28s ease;
+}
+
+.kpi-qa {
+  background: #eff6ff;
+  border-color: #bfdbfe;
+  border-top-color: #2563eb;
+  color: #1d4ed8;
+}
+
+.tag-qa {
+  background: #eff6ff;
+  color: #1d4ed8;
+  border: 1px solid #93c5fd;
+}
+
+.btn-qa-mini {
+  background: #2563eb;
+  color: #fff;
+  margin-left: 6px;
+}
+
 .mode-btn.mode-out.active {
   background: linear-gradient(135deg, #ff6b00 0%, #ff2e63 100%);
   color: #fff;

@@ -26,11 +26,16 @@
     connectionText: document.getElementById('connectionText'),
     openSettingsBtn: document.getElementById('openSettingsBtn'),
     modeInBtn: document.getElementById('modeInBtn'),
+    modeQaBtn: document.getElementById('modeQaBtn'),
     modeOutBtn: document.getElementById('modeOutBtn'),
+    pendingQaOption: document.getElementById('pendingQaOption'),
     outLookupBanner: document.getElementById('outLookupBanner'),
     reworkSubText: document.getElementById('reworkSubText'),
     scrapSubText: document.getElementById('scrapSubText'),
+    filterStatus: document.getElementById('filterStatus'),
     filterType: document.getElementById('filterType'),
+    exportAllStatusBtn: document.getElementById('exportAllStatusBtn'),
+    kpiPendingQa: document.getElementById('kpiPendingQa'),
     demoScanBtn: document.getElementById('demoScanBtn'),
     scanInput: document.getElementById('scanInput'),
     parseScanBtn: document.getElementById('parseScanBtn'),
@@ -88,7 +93,6 @@
     refreshBtn: document.getElementById('refreshBtn'),
     exportExcelBtn: document.getElementById('exportExcelBtn'),
     kpiTotalCount: document.getElementById('kpiTotalCount'),
-    kpiTotalQty: document.getElementById('kpiTotalQty'),
     kpiRework: document.getElementById('kpiRework'),
     kpiScrap: document.getElementById('kpiScrap'),
 
@@ -271,34 +275,52 @@
       if (problem === 'Scrap') return 'ขาย/ทิ้ง';
       return 'จ่ายออก';
     }
+    if (problem === 'รอ QA Confirm') return 'รอ QA Confirm';
     if (problem === 'Rework') return 'รอ Rework';
     if (problem === 'Scrap') return 'รอขาย/ทิ้ง';
-    return 'รับเข้า';
+    return 'รอ QA Confirm';
   }
 
   function setMode(newMode) {
-    state.mode = newMode === 'OUT' ? 'OUT' : 'IN';
+    state.mode = (newMode === 'OUT' || newMode === 'QA') ? newMode : 'IN';
     els.modeInBtn.classList.toggle('active', state.mode === 'IN');
+    els.modeQaBtn.classList.toggle('active', state.mode === 'QA');
     els.modeOutBtn.classList.toggle('active', state.mode === 'OUT');
 
-    if (state.mode === 'OUT') {
-      els.reworkSubText.textContent = 'เอาออกไป Rework';
-      els.scrapSubText.textContent = 'ขาย / ทิ้ง';
+    els.submitBtn.classList.remove('btn-out-mode', 'btn-qa-mode');
+
+    if (state.mode === 'QA') {
+      els.pendingQaOption.classList.add('hidden');
+      const qaRadio = els.ngForm.querySelector('input[name="problem"][value="รอ QA Confirm"]');
+      if (qaRadio && qaRadio.checked) qaRadio.checked = false;
+      els.reworkSubText.textContent = 'ยืนยันเป็น Rework (รอ Production)';
+      els.scrapSubText.textContent = 'ยืนยันเป็น Scrap (พร้อมขาย/ทิ้ง)';
+      els.submitBtn.textContent = '✅ บันทึกผล QA Confirm ลง Google Sheet';
+      els.submitBtn.classList.add('btn-qa-mode');
+      lookupExistingInRecord();
+    } else if (state.mode === 'OUT') {
+      els.pendingQaOption.classList.add('hidden');
+      const qaRadio = els.ngForm.querySelector('input[name="problem"][value="รอ QA Confirm"]');
+      if (qaRadio && qaRadio.checked) qaRadio.checked = false;
+      els.reworkSubText.textContent = 'Production นำออกไป Rework';
+      els.scrapSubText.textContent = 'ขาย / ทิ้ง (ถ่ายรูปหลักฐาน)';
       els.submitBtn.textContent = '📤 บันทึกออก (NG OUT) ลง Google Sheet';
       els.submitBtn.classList.add('btn-out-mode');
       lookupExistingInRecord();
     } else {
+      els.pendingQaOption.classList.remove('hidden');
+      const qaRadio = els.ngForm.querySelector('input[name="problem"][value="รอ QA Confirm"]');
+      if (qaRadio) qaRadio.checked = true;
       els.reworkSubText.textContent = 'รอ Rework';
       els.scrapSubText.textContent = 'รอขาย / ทิ้ง';
       els.submitBtn.textContent = '📥 บันทึกเข้า (NG IN) ลง Google Sheet';
-      els.submitBtn.classList.remove('btn-out-mode');
       els.outLookupBanner.classList.add('hidden');
     }
   }
 
-  // Lookup matching IN records when in OUT mode (by Part + Lot, or Part)
+  // Lookup matching IN records when in QA or OUT mode (by Part + Lot, or Part)
   function lookupExistingInRecord() {
-    if (state.mode !== 'OUT') {
+    if (state.mode !== 'OUT' && state.mode !== 'QA') {
       els.outLookupBanner.classList.add('hidden');
       return;
     }
@@ -307,7 +329,9 @@
     const lot = els.lotInput.value.trim().toUpperCase();
     if (!part) {
       els.outLookupBanner.className = 'out-lookup-banner';
-      els.outLookupBanner.innerHTML = '📤 <strong>โหมดบันทึกออก (OUT):</strong> สแกน QR Code เดิมเพื่อดึงข้อมูลที่เคยบันทึกเข้ามาแสดง';
+      els.outLookupBanner.innerHTML = state.mode === 'QA'
+        ? '✅ <strong>โหมด QA Confirm:</strong> สแกน QR Code หรือเลือกจากตารางเพื่อยืนยัน Rework / Scrap'
+        : '📤 <strong>โหมดบันทึกออก (OUT):</strong> สแกน QR Code เดิมเพื่อดึงข้อมูล + ถ่ายรูปหลักฐานขาออก';
       els.outLookupBanner.classList.remove('hidden');
       return;
     }
@@ -343,6 +367,9 @@
 
     const remaining = Math.max(0, inQty - outQty);
     if (latestIn) {
+      if (latestIn.date && !els.dateInput.value) {
+        els.dateInput.value = String(latestIn.date).slice(0, 10);
+      }
       if (latestIn.specification && !els.specInput.value.trim()) {
         els.specInput.value = latestIn.specification;
         els.specAutoBadge.classList.remove('hidden');
@@ -357,7 +384,7 @@
       if (latestIn.location && !els.locationInput.value.trim()) {
         els.locationInput.value = latestIn.location;
       }
-      if (latestIn.problem) {
+      if (state.mode === 'OUT' && (latestIn.problem === 'Rework' || latestIn.problem === 'Scrap')) {
         const radio = els.ngForm.querySelector(`input[name="problem"][value="${latestIn.problem}"]`);
         if (radio) radio.checked = true;
       }
@@ -366,12 +393,17 @@
       }
     }
 
-    const probLabel = latestIn && latestIn.problem ? deriveStatus('IN', latestIn.problem) : 'รับเข้า';
-    els.outLookupBanner.className = 'out-lookup-banner out-lookup-found';
-    els.outLookupBanner.innerHTML = `
-      ✅ <strong>พบข้อมูลเดิม:</strong> ${escapeHtml(probLabel)} • รับเข้า <strong>${inQty.toLocaleString()}</strong> | ออกแล้ว <strong>${outQty.toLocaleString()}</strong> | คงเหลือ <strong class="remain-num">${remaining.toLocaleString()}</strong>
-      ${latestIn && latestIn.remark ? `<div class="out-prev-remark">หมายเหตุเดิม: ${escapeHtml(latestIn.remark)}</div>` : ''}
-    `;
+    const currStatus = latestIn ? (latestIn.status || deriveStatus('IN', latestIn.problem)) : 'รับเข้า';
+    if (state.mode === 'OUT' && currStatus === 'รอ QA Confirm') {
+      els.outLookupBanner.className = 'out-lookup-banner out-lookup-warn';
+      els.outLookupBanner.innerHTML = `⚠️ รายการนี้ยังอยู่สถานะ <strong>รอ QA Confirm</strong> (จำนวน ${inQty.toLocaleString()}) — แนะนำให้ QA Confirm ก่อนนำออก`;
+    } else {
+      els.outLookupBanner.className = 'out-lookup-banner out-lookup-found';
+      els.outLookupBanner.innerHTML = `
+        ✅ <strong>พบข้อมูลเดิม (${escapeHtml(currStatus)}):</strong> รับเข้า <strong>${inQty.toLocaleString()}</strong> | ออกแล้ว <strong>${outQty.toLocaleString()}</strong> | คงเหลือ <strong class="remain-num">${remaining.toLocaleString()}</strong>
+        ${latestIn && latestIn.remark ? `<div class="out-prev-remark">หมายเหตุเดิม: ${escapeHtml(latestIn.remark)}</div>` : ''}
+      `;
+    }
     els.outLookupBanner.classList.remove('hidden');
   }
 
@@ -398,7 +430,7 @@
       els.labelQtyHint.classList.add('hidden');
     }
 
-    if (state.mode === 'OUT') {
+    if (state.mode === 'OUT' || state.mode === 'QA') {
       lookupExistingInRecord();
     }
 
@@ -766,6 +798,7 @@
   function getFilteredReports() {
     const from = els.filterDateFrom.value;
     const to = els.filterDateTo.value;
+    const statusFilter = els.filterStatus ? els.filterStatus.value : 'ALL';
     const typeFilter = els.filterType ? els.filterType.value : 'ALL';
     const prob = els.filterProblem.value;
     const query = els.filterSearch.value.trim().toLowerCase();
@@ -773,12 +806,20 @@
     return state.reports.filter(row => {
       const rowDate = String(row.date || '').slice(0, 10);
       const rowType = String(row.type || 'IN').toUpperCase() === 'OUT' ? 'OUT' : 'IN';
+      const rowStatus = row.status || deriveStatus(rowType, row.problem);
       if (from && rowDate < from) return false;
       if (to && rowDate > to) return false;
+      if (statusFilter !== 'ALL') {
+        if (statusFilter === 'ออกบางส่วน') {
+          if (!rowStatus.includes('ออกบางส่วน')) return false;
+        } else if (rowStatus !== statusFilter) {
+          return false;
+        }
+      }
       if (typeFilter !== 'ALL' && rowType !== typeFilter) return false;
       if (prob !== 'ALL' && row.problem !== prob) return false;
       if (query) {
-        const hay = `${row.part} ${row.specification || ''} ${row.description} ${row.lotNumber} ${row.location || ''} ${row.remark} ${row.recordedBy || ''} ${row.status || ''}`.toLowerCase();
+        const hay = `${row.part} ${row.specification || ''} ${row.description} ${row.lotNumber} ${row.location || ''} ${row.remark} ${row.recordedBy || ''} ${rowStatus}`.toLowerCase();
         if (!hay.includes(query)) return false;
       }
       return true;
@@ -852,27 +893,36 @@
     const rows = getFilteredReports();
 
     let totalQty = 0;
-    let reworkCount = 0;
-    let reworkQty = 0;
-    let scrapCount = 0;
-    let scrapQty = 0;
+    let qaCount = 0;
+    let qaQty = 0;
+    let reworkWaitQty = 0;
+    let reworkOutQty = 0;
+    let scrapWaitQty = 0;
+    let scrapOutQty = 0;
 
     rows.forEach(r => {
       const q = Number(r.qty) || 0;
+      const rowType = String(r.type || 'IN').toUpperCase() === 'OUT' ? 'OUT' : 'IN';
+      const st = r.status || deriveStatus(rowType, r.problem);
       totalQty += q;
-      if (r.problem === 'Rework') {
-        reworkCount++;
-        reworkQty += q;
+      if (st === 'รอ QA Confirm') {
+        qaCount++;
+        qaQty += q;
+      } else if (r.problem === 'Rework') {
+        if (rowType === 'OUT') reworkOutQty += q;
+        else reworkWaitQty += q;
       } else if (r.problem === 'Scrap') {
-        scrapCount++;
-        scrapQty += q;
+        if (rowType === 'OUT') scrapOutQty += q;
+        else scrapWaitQty += q;
       }
     });
 
-    els.kpiTotalCount.textContent = rows.length.toLocaleString();
-    els.kpiTotalQty.textContent = totalQty.toLocaleString();
-    els.kpiRework.textContent = `${reworkCount.toLocaleString()} / ${reworkQty.toLocaleString()}`;
-    els.kpiScrap.textContent = `${scrapCount.toLocaleString()} / ${scrapQty.toLocaleString()}`;
+    els.kpiTotalCount.textContent = `${rows.length.toLocaleString()} / ${totalQty.toLocaleString()}`;
+    if (els.kpiPendingQa) {
+      els.kpiPendingQa.textContent = `${qaCount.toLocaleString()} / ${qaQty.toLocaleString()}`;
+    }
+    els.kpiRework.textContent = `${reworkWaitQty.toLocaleString()} / ${reworkOutQty.toLocaleString()}`;
+    els.kpiScrap.textContent = `${scrapWaitQty.toLocaleString()} / ${scrapOutQty.toLocaleString()}`;
     if (els.mobileReportBadge) {
       els.mobileReportBadge.textContent = rows.length.toLocaleString();
     }
@@ -885,8 +935,11 @@
     els.reportTableBody.innerHTML = rows.map((r, idx) => {
       const rowType = String(r.type || 'IN').toUpperCase() === 'OUT' ? 'OUT' : 'IN';
       const typeTag = rowType === 'OUT' ? 'tag-out' : 'tag-in';
-      const tagClass = r.problem === 'Scrap' ? 'tag-scrap' : r.problem === 'Rework' ? 'tag-rework' : '';
       const statusText = r.status || deriveStatus(rowType, r.problem);
+      const tagClass = statusText === 'รอ QA Confirm' ? 'tag-qa' : r.problem === 'Scrap' ? 'tag-scrap' : r.problem === 'Rework' ? 'tag-rework' : '';
+      const qaActionBtn = statusText === 'รอ QA Confirm'
+        ? ` <button type="button" class="btn btn-qa-mini btn-xs" data-qa-row="${idx}">Confirm</button>`
+        : '';
       const urls = extractPhotoUrls(r.photoUrl);
       const photoLink = urls.length > 0
         ? `<button type="button" class="btn btn-outline btn-xs" data-view-photos="${idx}">📸 ดูรูป (${urls.length})</button>`
@@ -902,7 +955,7 @@
           <td data-label="QTY" class="num">${(Number(r.qty) || 0).toLocaleString()}</td>
           <td data-label="Lot Number" class="input-mono">${escapeHtml(r.lotNumber)}</td>
           <td data-label="Location">${escapeHtml(r.location || '-')}</td>
-          <td data-label="Problem / สถานะ">${tagClass ? `<span class="tag ${tagClass}">${escapeHtml(statusText)}</span>` : escapeHtml(statusText || '-')}</td>
+          <td data-label="Problem / สถานะ">${tagClass ? `<span class="tag ${tagClass}">${escapeHtml(statusText)}</span>` : escapeHtml(statusText || '-')}${qaActionBtn}</td>
           <td data-label="Remark">${escapeHtml(r.remark || '-')}</td>
           <td data-label="ผู้บันทึก">${escapeHtml(r.recordedBy || '-')}</td>
           <td data-label="รูป">${photoLink}</td>
@@ -916,24 +969,34 @@
         if (rows[i]) openPhotoGallery(rows[i]);
       });
     });
+
+    els.reportTableBody.querySelectorAll('[data-qa-row]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const i = Number(btn.dataset.qaRow);
+        const row = rows[i];
+        if (!row) return;
+        setMode('QA');
+        els.dateInput.value = String(row.date || '').slice(0, 10);
+        els.partInput.value = row.part || '';
+        els.specInput.value = row.specification || '';
+        els.descInput.value = row.description || '';
+        els.qtyInput.value = row.qty || '';
+        els.lotInput.value = row.lotNumber || '';
+        els.locationInput.value = row.location || '';
+        lookupExistingInRecord();
+        // Switch to scan/form tab on mobile
+        els.mobileNavBtns.forEach(b => b.classList.toggle('active', b.dataset.tab === 'panelScan'));
+        els.panelViews.forEach(p => p.classList.toggle('active-panel', p.id === 'panelScan'));
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      });
+    });
   }
 
   // ============================================================
   // Export Excel (.xlsx)
   // ============================================================
-  function exportToExcel() {
-    if (typeof XLSX === 'undefined') {
-      showToast('กำลังโหลดไลบรารี Excel กรุณาลองใหม่อีกครั้ง', 'error');
-      return;
-    }
-
-    const rows = getFilteredReports();
-    if (rows.length === 0) {
-      showToast('ไม่มีข้อมูลสำหรับส่งออก Excel', 'error');
-      return;
-    }
-
-    const excelRows = rows.map(r => {
+  function mapRowsForExcel(rows) {
+    return rows.map(r => {
       const rowType = String(r.type || 'IN').toUpperCase() === 'OUT' ? 'OUT' : 'IN';
       return {
         'Type': rowType,
@@ -951,30 +1014,69 @@
         'Photo URL': r.photoUrl || ''
       };
     });
+  }
 
-    const ws = XLSX.utils.json_to_sheet(excelRows);
+  function makeExcelSheet(rows) {
+    const ws = XLSX.utils.json_to_sheet(mapRowsForExcel(rows));
     ws['!cols'] = [
-      { wch: 8 },  // Type
-      { wch: 13 }, // Date
-      { wch: 16 }, // Part
-      { wch: 22 }, // Specification
-      { wch: 30 }, // Description
-      { wch: 10 }, // QTY
-      { wch: 16 }, // Lot Number
-      { wch: 16 }, // Location
-      { wch: 12 }, // Problem
-      { wch: 18 }, // Status
-      { wch: 24 }, // Remark
-      { wch: 18 }, // Recorded By
-      { wch: 34 }  // Photo URL
+      { wch: 8 }, { wch: 13 }, { wch: 16 }, { wch: 22 }, { wch: 30 },
+      { wch: 10 }, { wch: 16 }, { wch: 16 }, { wch: 14 }, { wch: 18 },
+      { wch: 24 }, { wch: 18 }, { wch: 34 }
     ];
+    return ws;
+  }
 
+  function exportToExcel() {
+    if (typeof XLSX === 'undefined') {
+      showToast('กำลังโหลดไลบรารี Excel กรุณาลองใหม่อีกครั้ง', 'error');
+      return;
+    }
+    const rows = getFilteredReports();
+    if (rows.length === 0) {
+      showToast('ไม่มีข้อมูลสำหรับส่งออก Excel', 'error');
+      return;
+    }
     const wb = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(wb, ws, 'NG_Report');
-
+    const st = els.filterStatus ? els.filterStatus.value : 'ALL';
+    const sheetName = st === 'ALL' ? 'NG_Report' : st.replace(/[\\/:*?[\]]/g, '_').slice(0, 31);
+    XLSX.utils.book_append_sheet(wb, makeExcelSheet(rows), sheetName);
     const todayStr = new Date().toISOString().slice(0, 10);
-    XLSX.writeFile(wb, `NG_Report_${todayStr}.xlsx`);
-    showToast(`ส่งออกไฟล์ NG_Report_${todayStr}.xlsx สำเร็จ (${rows.length} รายการ)`, 'success');
+    const fileTag = st === 'ALL' ? '' : '_' + st.replace(/[\\/:*?[\]\s]/g, '_');
+    XLSX.writeFile(wb, `NG_Report${fileTag}_${todayStr}.xlsx`);
+    showToast(`ส่งออกไฟล์ Excel สำเร็จ (${rows.length} รายการ)`, 'success');
+  }
+
+  function exportAllStatusesExcel() {
+    if (typeof XLSX === 'undefined') {
+      showToast('กำลังโหลดไลบรารี Excel กรุณาลองใหม่อีกครั้ง', 'error');
+      return;
+    }
+    if (state.reports.length === 0) {
+      showToast('ไม่มีข้อมูลสำหรับส่งออก Excel', 'error');
+      return;
+    }
+    const wb = XLSX.utils.book_new();
+    const groups = [
+      { name: 'ทั้งหมด', filter: () => true },
+      { name: 'รอ_QA_Confirm', filter: (r, st) => st === 'รอ QA Confirm' },
+      { name: 'รอ_Rework', filter: (r, st) => st === 'รอ Rework' },
+      { name: 'เอาออกไป_Rework', filter: (r, st) => st === 'เอาออกไป Rework' },
+      { name: 'รอขาย_ทิ้ง', filter: (r, st) => st === 'รอขาย/ทิ้ง' },
+      { name: 'ขาย_ทิ้ง', filter: (r, st) => st === 'ขาย/ทิ้ง' }
+    ];
+    groups.forEach(g => {
+      const subset = state.reports.filter(r => {
+        const rowType = String(r.type || 'IN').toUpperCase() === 'OUT' ? 'OUT' : 'IN';
+        const st = r.status || deriveStatus(rowType, r.problem);
+        return g.filter(r, st);
+      });
+      if (subset.length > 0) {
+        XLSX.utils.book_append_sheet(wb, makeExcelSheet(subset), g.name);
+      }
+    });
+    const todayStr = new Date().toISOString().slice(0, 10);
+    XLSX.writeFile(wb, `NG_Report_By_Status_${todayStr}.xlsx`);
+    showToast('ส่งออกไฟล์แยกชีททุกสถานะสำเร็จ!', 'success');
   }
 
   // ============================================================
@@ -1050,7 +1152,7 @@
     els.specAutoBadge.classList.toggle('hidden', !item.spec);
     els.descAutoBadge.classList.toggle('hidden', !item.desc);
     hideAllSuggestLists();
-    if (state.mode === 'OUT') {
+    if (state.mode === 'OUT' || state.mode === 'QA') {
       lookupExistingInRecord();
     }
   }
@@ -1172,6 +1274,48 @@
 
     localStorage.setItem(STORAGE_KEYS.RECORDER_NAME, payload.recordedBy);
 
+    if (state.mode === 'QA') {
+      if (probVal !== 'Rework' && probVal !== 'Scrap') {
+        showToast('กรุณาเลือกผล QA Confirm (Rework หรือ Scrap)', 'error');
+        return;
+      }
+      if (!state.gasUrl) {
+        showToast('กรุณาเชื่อมต่อ Google Sheet ก่อน QA Confirm', 'error');
+        return;
+      }
+      els.submitBtn.disabled = true;
+      els.submitBtn.textContent = 'กำลังอัปเดตผล QA...';
+      try {
+        const res = await fetch(state.gasUrl, {
+          method: 'POST',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify({
+            action: 'qaConfirm',
+            date: payload.date,
+            part: payload.part,
+            lotNumber: payload.lotNumber,
+            problem: probVal,
+            remark: payload.remark,
+            recordedBy: payload.recordedBy
+          })
+        });
+        const data = await res.json();
+        if (data.status === 'ok') {
+          showToast(`QA Confirm เป็น ${probVal} สำเร็จ!`, 'success');
+          await fetchFromGoogleSheet();
+          els.resetFormBtn.click();
+        } else {
+          throw new Error(data.message || 'QA Confirm failed');
+        }
+      } catch (err) {
+        showToast('อัปเดตผล QA ไม่สำเร็จ: ' + err.message, 'error');
+      } finally {
+        els.submitBtn.disabled = false;
+        setMode('QA');
+      }
+      return;
+    }
+
     const ok = await submitToGoogleSheet(payload);
     if (ok) {
       // Keep Date if user wants to enter multiple items for the same date, clear scan & item fields
@@ -1208,12 +1352,13 @@
 
   // Mode Switcher & Filters
   els.modeInBtn.addEventListener('click', () => setMode('IN'));
+  els.modeQaBtn.addEventListener('click', () => setMode('QA'));
   els.modeOutBtn.addEventListener('click', () => setMode('OUT'));
   els.lotInput.addEventListener('input', () => {
-    if (state.mode === 'OUT') lookupExistingInRecord();
+    if (state.mode === 'OUT' || state.mode === 'QA') lookupExistingInRecord();
   });
 
-  [els.filterDateFrom, els.filterDateTo, els.filterType, els.filterProblem, els.filterSearch].forEach(el => {
+  [els.filterDateFrom, els.filterDateTo, els.filterStatus, els.filterType, els.filterProblem, els.filterSearch].forEach(el => {
     if (!el) return;
     el.addEventListener('input', renderTable);
     el.addEventListener('change', renderTable);
@@ -1222,6 +1367,7 @@
   els.clearFiltersBtn.addEventListener('click', () => {
     els.filterDateFrom.value = '';
     els.filterDateTo.value = '';
+    if (els.filterStatus) els.filterStatus.value = 'ALL';
     if (els.filterType) els.filterType.value = 'ALL';
     els.filterProblem.value = 'ALL';
     els.filterSearch.value = '';
@@ -1230,6 +1376,9 @@
 
   els.refreshBtn.addEventListener('click', fetchFromGoogleSheet);
   els.exportExcelBtn.addEventListener('click', exportToExcel);
+  if (els.exportAllStatusBtn) {
+    els.exportAllStatusBtn.addEventListener('click', exportAllStatusesExcel);
+  }
 
   // ============================================================
   // Kingdee Excel / CSV Part Master Import
@@ -1481,7 +1630,7 @@
 
   async function loadStaticPartMaster() {
     try {
-      const res = await fetch('part-master.json?v=16');
+      const res = await fetch('part-master.json?v=17');
       if (!res.ok) return;
       const staticMap = await res.json();
       if (staticMap && typeof staticMap === 'object') {

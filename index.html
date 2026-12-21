@@ -8,12 +8,12 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Thai:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=16" />
+  <link rel="stylesheet" href="styles.css?v=17" />
   <!-- QR Code Camera Scanner -->
   <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js" defer></script>
   <!-- Excel (.xlsx) Export -->
   <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js" defer></script>
-  <script src="app.js?v=16" defer></script>
+  <script src="app.js?v=17" defer></script>
 </head>
 <body>
   <header class="topbar">
@@ -60,13 +60,16 @@
         </button>
       </div>
 
-      <!-- IN / OUT Mode Switcher -->
-      <div class="mode-switch" role="tablist" aria-label="ประเภทการบันทึก">
+      <!-- 3-Stage Mode Switcher: IN / QA Confirm / OUT -->
+      <div class="mode-switch three-col" role="tablist" aria-label="ขั้นตอนการทำงาน">
         <button id="modeInBtn" type="button" class="mode-btn mode-in active" data-mode="IN">
-          📥 บันทึกเข้า (NG IN)
+          📥 1. รับเข้า (IN)
+        </button>
+        <button id="modeQaBtn" type="button" class="mode-btn mode-qa" data-mode="QA">
+          ✅ 2. QA Confirm
         </button>
         <button id="modeOutBtn" type="button" class="mode-btn mode-out" data-mode="OUT">
-          📤 บันทึกออก (NG OUT)
+          📤 3. จ่ายออก (OUT)
         </button>
       </div>
 
@@ -184,8 +187,15 @@
         </div>
 
         <div class="field">
-          <span class="label">Problem (ประเภทปัญหา) <span class="required">*</span></span>
-          <div class="problem-toggle" role="radiogroup" aria-label="Problem Type">
+          <span class="label">Problem / สถานะ <span class="required">*</span></span>
+          <div class="problem-toggle three-col" role="radiogroup" aria-label="Problem Type">
+            <label id="pendingQaOption" class="problem-option problem-qa">
+              <input type="radio" name="problem" value="รอ QA Confirm" checked required />
+              <span class="problem-card">
+                <strong>รอ QA Confirm</strong>
+                <small>รอตรวจสอบแยกประเภท</small>
+              </span>
+            </label>
             <label class="problem-option problem-rework">
               <input type="radio" name="problem" value="Rework" required />
               <span class="problem-card">
@@ -255,28 +265,31 @@
           <p class="muted">ดูข้อมูลที่บันทึก กรองตามวันที่/ประเภท และดาวน์โหลดเป็นไฟล์ .xlsx</p>
         </div>
         <div class="header-btns">
-          <button id="refreshBtn" type="button" class="btn btn-secondary btn-sm">รีเฟรชข้อมูล</button>
+          <button id="refreshBtn" type="button" class="btn btn-secondary btn-sm">รีเฟรช</button>
           <button id="exportExcelBtn" type="button" class="btn btn-success btn-sm">
-            Export Excel (.xlsx)
+            Export Excel (ตามที่กรอง)
+          </button>
+          <button id="exportAllStatusBtn" type="button" class="btn btn-outline btn-sm" title="ส่งออกไฟล์เดียวแยกชีทตามแต่ละสถานะ">
+            Export แยกชีททุกสถานะ
           </button>
         </div>
       </div>
 
       <div class="kpi-grid">
         <div class="kpi-card">
-          <span class="kpi-label">รายการทั้งหมด</span>
-          <strong id="kpiTotalCount" class="kpi-value">0</strong>
+          <span class="kpi-label">รายการ / QTY รวม</span>
+          <strong id="kpiTotalCount" class="kpi-value">0 / 0</strong>
         </div>
-        <div class="kpi-card">
-          <span class="kpi-label">จำนวน NG รวม</span>
-          <strong id="kpiTotalQty" class="kpi-value">0</strong>
+        <div class="kpi-card kpi-qa">
+          <span class="kpi-label">รอ QA Confirm</span>
+          <strong id="kpiPendingQa" class="kpi-value">0 / 0</strong>
         </div>
         <div class="kpi-card kpi-rework">
-          <span class="kpi-label">Rework (รายการ / QTY)</span>
+          <span class="kpi-label">Rework (รอ / ออก)</span>
           <strong id="kpiRework" class="kpi-value">0 / 0</strong>
         </div>
         <div class="kpi-card kpi-scrap">
-          <span class="kpi-label">Scrap (รายการ / QTY)</span>
+          <span class="kpi-label">Scrap (รอ / ทิ้ง)</span>
           <strong id="kpiScrap" class="kpi-value">0 / 0</strong>
         </div>
       </div>
@@ -289,6 +302,18 @@
         <div class="filter-item">
           <label for="filterDateTo" class="label-sm">ถึงวันที่</label>
           <input id="filterDateTo" type="date" class="input input-sm" />
+        </div>
+        <div class="filter-item">
+          <label for="filterStatus" class="label-sm">กรองสถานะ (Status)</label>
+          <select id="filterStatus" class="input input-sm">
+            <option value="ALL">ทั้งหมดทุกสถานะ</option>
+            <option value="รอ QA Confirm">รอ QA Confirm</option>
+            <option value="รอ Rework">รอ Rework</option>
+            <option value="เอาออกไป Rework">เอาออกไป Rework</option>
+            <option value="รอขาย/ทิ้ง">รอขาย/ทิ้ง</option>
+            <option value="ขาย/ทิ้ง">ขาย/ทิ้ง</option>
+            <option value="ออกบางส่วน">ออกบางส่วน</option>
+          </select>
         </div>
         <div class="filter-item">
           <label for="filterType" class="label-sm">รับเข้า/จ่ายออก</label>
