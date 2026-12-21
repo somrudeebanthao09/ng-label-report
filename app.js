@@ -276,7 +276,7 @@
       }
       els.cameraPhotoInput.value = '';
       els.photoScanBtn.disabled = false;
-      els.photoScanBtn.textContent = 'ถ่ายรูปสแกน (กล้องมือถือ)';
+      els.photoScanBtn.textContent = '📷 กดเพื่อสแกน Label ด้วยกล้อง';
     }
   }
 
@@ -292,7 +292,7 @@
     state.cameraActive = false;
     state.qrScanner = null;
     els.qrReaderWrapper.classList.add('hidden');
-    els.toggleCameraBtn.textContent = 'เปิดกล้องสแกน (Live)';
+    els.toggleCameraBtn.textContent = 'เปิดกล้องสแกนแบบ Live';
   }
 
   // ============================================================
@@ -677,15 +677,20 @@
     }
   });
 
-  // Mobile Bottom Tab Switcher
+  // Mobile Bottom Tab Switcher (tapping Scan tab while active opens camera directly)
   els.mobileNavBtns.forEach(btn => {
     btn.addEventListener('click', () => {
       const targetId = btn.dataset.tab;
+      const wasActive = btn.classList.contains('active');
       els.mobileNavBtns.forEach(b => b.classList.toggle('active', b === btn));
       els.panelViews.forEach(panel => {
         panel.classList.toggle('active-panel', panel.id === targetId);
       });
-      window.scrollTo({ top: 0, behavior: 'smooth' });
+      if (targetId === 'panelScan' && wasActive) {
+        els.cameraPhotoInput.click();
+      } else {
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      }
     });
   });
 

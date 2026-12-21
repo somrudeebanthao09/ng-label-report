@@ -8,12 +8,12 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Thai:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=4" />
+  <link rel="stylesheet" href="styles.css?v=5" />
   <!-- QR Code Camera Scanner -->
   <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js" defer></script>
   <!-- Excel (.xlsx) Export -->
   <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js" defer></script>
-  <script src="app.js?v=4" defer></script>
+  <script src="app.js?v=5" defer></script>
 </head>
 <body>
   <header class="topbar">
@@ -61,43 +61,46 @@
       </div>
 
       <div class="scan-box">
-        <label for="scanInput" class="label">
-          ช่องยิงสแกน / วางโค้ดจาก Label <span class="hint">(รูปแบบ: Part*Lot*QTY*Seq)</span>
-        </label>
-        <div class="scan-input-row">
-          <input
-            id="scanInput"
-            type="text"
-            class="input input-mono"
-            placeholder="เช่น 6001ZZ00134*2026122101*11200*0001"
-            autocomplete="off"
-          />
-          <button id="parseScanBtn" type="button" class="btn btn-primary">ดึงข้อมูล</button>
-        </div>
+        <button id="photoScanBtn" type="button" class="btn btn-primary btn-scan-hero">
+          📷 กดเพื่อสแกน Label ด้วยกล้อง
+        </button>
+        <input
+          id="cameraPhotoInput"
+          type="file"
+          accept="image/*"
+          capture="environment"
+          class="hidden"
+        />
 
         <div class="camera-controls">
-          <button id="toggleCameraBtn" type="button" class="btn btn-outline">
-            เปิดกล้องสแกน (Live)
+          <button id="toggleCameraBtn" type="button" class="btn btn-outline btn-sm">
+            เปิดกล้องสแกนแบบ Live
           </button>
-          <button id="photoScanBtn" type="button" class="btn btn-primary btn-sm">
-            ถ่ายรูปสแกน (กล้องมือถือ)
-          </button>
-          <input
-            id="cameraPhotoInput"
-            type="file"
-            accept="image/*"
-            capture="environment"
-            class="hidden"
-          />
           <span id="scanFeedback" class="scan-feedback" aria-live="polite"></span>
         </div>
-        <p class="camera-note">สแกนจากกล้องโดยตรง ไม่บันทึกรูปลงโทรศัพท์</p>
+        <p class="camera-note">เด้งเข้ากล้องมือถือทันที และไม่บันทึกรูปลงโทรศัพท์</p>
 
         <div id="qrReaderWrapper" class="qr-reader-wrapper hidden">
           <div id="qrReader"></div>
           <div class="scan-laser" aria-hidden="true"></div>
         </div>
         <div id="qrFileDecoder" class="hidden"></div>
+
+        <div class="manual-scan-wrap">
+          <label for="scanInput" class="label-sm">
+            หรือยิงด้วยเครื่องสแกน USB / วางโค้ด <span class="hint">(Part*Lot*QTY*Seq)</span>
+          </label>
+          <div class="scan-input-row">
+            <input
+              id="scanInput"
+              type="text"
+              class="input input-sm input-mono"
+              placeholder="เช่น 6001ZZ00134*2026122101*11200*0001"
+              autocomplete="off"
+            />
+            <button id="parseScanBtn" type="button" class="btn btn-secondary btn-sm">ดึงข้อมูล</button>
+          </div>
+        </div>
       </div>
 
       <hr class="divider" />

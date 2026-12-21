@@ -457,6 +457,20 @@ body {
   animation: scanPulse 0.75s ease-out;
 }
 
+.btn-scan-hero {
+  width: 100%;
+  min-height: 52px;
+  font-size: 1rem;
+  border-radius: 12px;
+  margin-bottom: 10px;
+}
+
+.manual-scan-wrap {
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px dashed #ddd6fe;
+}
+
 .scan-input-row {
   display: flex;
   gap: 8px;
