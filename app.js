@@ -29,6 +29,8 @@
     modeQaBtn: document.getElementById('modeQaBtn'),
     modeOutBtn: document.getElementById('modeOutBtn'),
     pendingQaOption: document.getElementById('pendingQaOption'),
+    reworkOption: document.getElementById('reworkOption'),
+    scrapOption: document.getElementById('scrapOption'),
     outLookupBanner: document.getElementById('outLookupBanner'),
     reworkSubText: document.getElementById('reworkSubText'),
     scrapSubText: document.getElementById('scrapSubText'),
@@ -307,6 +309,8 @@
 
     if (state.mode === 'QA') {
       els.pendingQaOption.classList.add('hidden');
+      els.reworkOption.classList.remove('hidden');
+      els.scrapOption.classList.remove('hidden');
       const qaRadio = els.ngForm.querySelector('input[name="problem"][value="รอ QA Confirm"]');
       if (qaRadio && qaRadio.checked) qaRadio.checked = false;
       els.reworkSubText.textContent = 'ยืนยันเป็น Rework (รอ Production)';
@@ -316,6 +320,8 @@
       lookupExistingInRecord();
     } else if (state.mode === 'OUT') {
       els.pendingQaOption.classList.add('hidden');
+      els.reworkOption.classList.remove('hidden');
+      els.scrapOption.classList.remove('hidden');
       const qaRadio = els.ngForm.querySelector('input[name="problem"][value="รอ QA Confirm"]');
       if (qaRadio && qaRadio.checked) qaRadio.checked = false;
       els.reworkSubText.textContent = 'Production นำออกไป Rework';
@@ -325,10 +331,10 @@
       lookupExistingInRecord();
     } else {
       els.pendingQaOption.classList.remove('hidden');
+      els.reworkOption.classList.add('hidden');
+      els.scrapOption.classList.add('hidden');
       const qaRadio = els.ngForm.querySelector('input[name="problem"][value="รอ QA Confirm"]');
       if (qaRadio) qaRadio.checked = true;
-      els.reworkSubText.textContent = 'รอ Rework';
-      els.scrapSubText.textContent = 'รอขาย / ทิ้ง';
       els.submitBtn.textContent = '📥 บันทึกเข้า (NG IN) ลง Google Sheet';
       els.outLookupBanner.classList.add('hidden');
     }
@@ -1646,7 +1652,7 @@
 
   async function loadStaticPartMaster() {
     try {
-      const res = await fetch('part-master.json?v=18');
+      const res = await fetch('part-master.json?v=19');
       if (!res.ok) return;
       const staticMap = await res.json();
       if (staticMap && typeof staticMap === 'object') {

@@ -8,12 +8,12 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Thai:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=18" />
+  <link rel="stylesheet" href="styles.css?v=19" />
   <!-- QR Code Camera Scanner -->
   <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js" defer></script>
   <!-- Excel (.xlsx) Export -->
   <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js" defer></script>
-  <script src="app.js?v=18" defer></script>
+  <script src="app.js?v=19" defer></script>
 </head>
 <body>
   <header class="topbar">
@@ -196,14 +196,14 @@
                 <small>รอตรวจสอบแยกประเภท</small>
               </span>
             </label>
-            <label class="problem-option problem-rework">
+            <label id="reworkOption" class="problem-option problem-rework hidden">
               <input type="radio" name="problem" value="Rework" required />
               <span class="problem-card">
                 <strong>Rework</strong>
                 <small id="reworkSubText">รอ Rework</small>
               </span>
             </label>
-            <label class="problem-option problem-scrap">
+            <label id="scrapOption" class="problem-option problem-scrap hidden">
               <input type="radio" name="problem" value="Scrap" required />
               <span class="problem-card">
                 <strong>Scrap</strong>
