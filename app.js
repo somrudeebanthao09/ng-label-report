@@ -104,6 +104,8 @@
     filterSearch: document.getElementById('filterSearch'),
     clearFiltersBtn: document.getElementById('clearFiltersBtn'),
     reportTableBody: document.getElementById('reportTableBody'),
+    scanHistoryStatusFilter: document.getElementById('scanHistoryStatusFilter'),
+    scanHistoryList: document.getElementById('scanHistoryList'),
 
     toast: document.getElementById('toast'),
     settingsModal: document.getElementById('settingsModal'),
@@ -1002,19 +1004,95 @@
         const i = Number(btn.dataset.qaRow);
         const row = rows[i];
         if (!row) return;
-        setMode('QA');
-        els.dateInput.value = String(row.date || '').slice(0, 10);
-        els.partInput.value = row.part || '';
-        els.specInput.value = row.specification || '';
-        els.descInput.value = row.description || '';
-        els.qtyInput.value = row.qty || '';
-        els.lotInput.value = row.lotNumber || '';
-        els.locationInput.value = row.location || '';
-        lookupExistingInRecord();
-        // Switch to scan/form tab on mobile
-        els.mobileNavBtns.forEach(b => b.classList.toggle('active', b.dataset.tab === 'panelScan'));
-        els.panelViews.forEach(p => p.classList.toggle('active-panel', p.id === 'panelScan'));
-        window.scrollTo({ top: 0, behavior: 'smooth' });
+        startQaConfirmForRow(row);
+      });
+    });
+
+    renderScanHistory();
+  }
+
+  function startQaConfirmForRow(row) {
+    setMode('QA');
+    els.dateInput.value = String(row.date || '').slice(0, 10);
+    els.partInput.value = row.part || '';
+    els.specInput.value = row.specification || '';
+    els.descInput.value = row.description || '';
+    els.qtyInput.value = row.qty || '';
+    els.lotInput.value = row.lotNumber || '';
+    els.locationInput.value = row.location || '';
+    lookupExistingInRecord();
+    els.mobileNavBtns.forEach(b => b.classList.toggle('active', b.dataset.tab === 'panelScan'));
+    els.panelViews.forEach(p => p.classList.toggle('active-panel', p.id === 'panelScan'));
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+
+  function renderScanHistory() {
+    if (!els.scanHistoryList) return;
+    const statusFilter = els.scanHistoryStatusFilter ? els.scanHistoryStatusFilter.value : 'ALL';
+    const filtered = state.reports.filter(r => {
+      const rowType = String(r.type || 'IN').toUpperCase() === 'OUT' ? 'OUT' : 'IN';
+      const st = r.status || deriveStatus(rowType, r.problem);
+      if (statusFilter === 'ALL') return true;
+      if (statusFilter === 'ออกบางส่วน') return st.includes('ออกบางส่วน');
+      return st === statusFilter;
+    });
+
+    const latest = filtered.slice(0, 15);
+    if (latest.length === 0) {
+      els.scanHistoryList.innerHTML = '<p class="muted">ไม่มีรายการในสถานะนี้</p>';
+      return;
+    }
+
+    els.scanHistoryList.innerHTML = latest.map((r, idx) => {
+      const rowType = String(r.type || 'IN').toUpperCase() === 'OUT' ? 'OUT' : 'IN';
+      const typeTag = rowType === 'OUT' ? 'tag-out' : 'tag-in';
+      const st = r.status || deriveStatus(rowType, r.problem);
+      const tagClass = st === 'รอ QA Confirm' ? 'tag-qa' : r.problem === 'Scrap' ? 'tag-scrap' : r.problem === 'Rework' ? 'tag-rework' : '';
+      const urls = extractPhotoUrls(r.photoUrl);
+      const photoBtn = urls.length > 0
+        ? `<button type="button" class="btn btn-outline btn-xs" data-hist-photo="${idx}">📸 ดูรูป (${urls.length})</button>`
+        : '';
+      const qaBtn = st === 'รอ QA Confirm'
+        ? `<button type="button" class="btn btn-qa-mini btn-xs" data-hist-qa="${idx}">Confirm</button>`
+        : '';
+
+      return `
+        <div class="history-card">
+          <div class="history-card-top">
+            <div class="history-badges">
+              <span class="tag ${typeTag}">${rowType}</span>
+              ${tagClass ? `<span class="tag ${tagClass}">${escapeHtml(st)}</span>` : `<span>${escapeHtml(st)}</span>`}
+            </div>
+            <span class="history-date">${escapeHtml(r.date)}</span>
+          </div>
+          <div class="history-card-main">
+            <strong class="input-mono">${escapeHtml(r.part || '-')}</strong>
+            ${r.specification ? `<span class="suggest-spec">${escapeHtml(r.specification)}</span>` : ''}
+            <span class="history-qty">QTY: ${(Number(r.qty) || 0).toLocaleString()}</span>
+          </div>
+          ${r.description ? `<div class="history-desc">${escapeHtml(r.description)}</div>` : ''}
+          <div class="history-card-foot">
+            <span class="muted">Lot: ${escapeHtml(r.lotNumber || '-')}${r.location ? ` • ${escapeHtml(r.location)}` : ''}${r.recordedBy ? ` • ${escapeHtml(r.recordedBy)}` : ''}</span>
+            <div class="history-actions">
+              ${qaBtn}
+              ${photoBtn}
+            </div>
+          </div>
+        </div>
+      `;
+    }).join('');
+
+    els.scanHistoryList.querySelectorAll('[data-hist-photo]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const i = Number(btn.dataset.histPhoto);
+        if (latest[i]) openPhotoGallery(latest[i]);
+      });
+    });
+
+    els.scanHistoryList.querySelectorAll('[data-hist-qa]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const i = Number(btn.dataset.histQa);
+        if (latest[i]) startQaConfirmForRow(latest[i]);
       });
     });
   }
@@ -1644,6 +1722,10 @@
     el.addEventListener('click', () => els.photoGalleryModal.classList.add('hidden'));
   });
 
+  if (els.scanHistoryStatusFilter) {
+    els.scanHistoryStatusFilter.addEventListener('change', renderScanHistory);
+  }
+
   // Initialize
   setMode('IN');
   renderRecordersDropdown(localStorage.getItem(STORAGE_KEYS.RECORDER_NAME) || 'นิตยา');
@@ -1658,7 +1740,7 @@
 
   async function loadStaticPartMaster() {
     try {
-      const res = await fetch('part-master.json?v=21');
+      const res = await fetch('part-master.json?v=22');
       if (!res.ok) return;
       const staticMap = await res.json();
       if (staticMap && typeof staticMap === 'object') {

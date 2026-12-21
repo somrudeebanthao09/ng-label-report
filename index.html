@@ -8,12 +8,12 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Thai:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=21" />
+  <link rel="stylesheet" href="styles.css?v=22" />
   <!-- QR Code Camera Scanner -->
   <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js" defer></script>
   <!-- Excel (.xlsx) Export -->
   <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js" defer></script>
-  <script src="app.js?v=21" defer></script>
+  <script src="app.js?v=22" defer></script>
 </head>
 <body>
   <header class="topbar">
@@ -255,6 +255,30 @@
           <button id="resetFormBtn" type="button" class="btn btn-ghost">ล้างฟอร์ม</button>
         </div>
       </form>
+
+      <hr class="divider" />
+
+      <!-- Recent History right below Scan & Save form -->
+      <div id="scanHistorySection" class="scan-history-section">
+        <div class="scan-history-header">
+          <div>
+            <h3>ประวัติที่บันทึกแล้ว</h3>
+            <p class="muted">แสดงรายการล่าสุดและกรองตามสถานะได้ทันที</p>
+          </div>
+          <select id="scanHistoryStatusFilter" class="input input-sm scan-history-select" aria-label="กรองสถานะประวัติ">
+            <option value="ALL">ทุกสถานะ</option>
+            <option value="รอ QA Confirm">รอ QA Confirm</option>
+            <option value="รอ Rework">รอ Rework</option>
+            <option value="เอาออกไป Rework">เอาออกไป Rework</option>
+            <option value="รอขาย/ทิ้ง">รอขาย/ทิ้ง</option>
+            <option value="ขาย/ทิ้ง">ขาย/ทิ้ง</option>
+            <option value="ออกบางส่วน">ออกบางส่วน</option>
+          </select>
+        </div>
+        <div id="scanHistoryList" class="scan-history-list">
+          <p class="muted">ยังไม่มีประวัติการบันทึก</p>
+        </div>
+      </div>
     </section>
 
     <!-- Right Column: Summary, Table & Excel Export -->

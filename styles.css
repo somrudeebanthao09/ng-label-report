@@ -731,6 +731,87 @@ body {
   border-radius: 12px;
 }
 
+/* Scan Page History Section */
+.scan-history-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+
+.scan-history-header h3 {
+  margin: 0;
+  font-size: 0.98rem;
+  font-weight: 700;
+}
+
+.scan-history-select {
+  width: auto;
+  min-width: 155px;
+}
+
+.scan-history-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 420px;
+  overflow-y: auto;
+}
+
+.history-card {
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 10px 12px;
+  background: var(--surface-alt);
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  animation: rowIn 0.22s ease;
+}
+
+.history-card-top,
+.history-card-foot {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.history-badges,
+.history-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.history-date {
+  font-size: 0.76rem;
+  color: var(--text-muted);
+  font-weight: 600;
+}
+
+.history-card-main {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.history-qty {
+  margin-left: auto;
+  font-weight: 700;
+  font-size: 0.84rem;
+}
+
+.history-desc {
+  font-size: 0.8rem;
+  color: var(--text);
+}
+
 /* Scan Box */
 .scan-box {
   background: linear-gradient(180deg, #faf5ff 0%, #ffffff 100%);
