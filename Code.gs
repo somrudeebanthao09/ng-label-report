@@ -11,6 +11,7 @@
 // ============================================================
 
 const SHEET_REPORTS = 'NG_Reports';
+const SHEET_OUT = 'NG_Out';
 const SHEET_PART_MASTER = 'Part_Master';
 const SHEET_PART = 'Part';
 const SHEET_RECORDERS = 'Recorders';
@@ -18,15 +19,21 @@ const SHEET_RECORDERS = 'Recorders';
 function doGet(e) {
   try {
     const ss = SpreadsheetApp.getActiveSpreadsheet();
-    const reportSheet = getOrCreateSheet(ss, SHEET_REPORTS, [
+    const headers = [
       'Date', 'Part', 'Specification', 'Description', 'QTY', 'Lot Number', 'Problem', 'Remark', 'Recorded By', 'Recorded At', 'Type', 'Status'
-    ]);
+    ];
+    const reportSheet = getOrCreateSheet(ss, SHEET_REPORTS, headers);
+    const outSheet = getOrCreateSheet(ss, SHEET_OUT, headers);
     const masterSheet = getOrCreateSheet(ss, SHEET_PART_MASTER, [
       'Part', 'Description', 'Specification'
     ]);
     const recorderSheet = getOrCreateSheet(ss, SHEET_RECORDERS, ['Name']);
 
-    const reports = readReports(reportSheet);
+    const inReports = readReports(reportSheet, 'IN');
+    const outReports = readReports(outSheet, 'OUT');
+    const reports = outReports.concat(inReports).sort((a, b) => {
+      return String(b.recordedAt || b.date || '').localeCompare(String(a.recordedAt || a.date || ''));
+    });
     const localMaster = readPartMaster(masterSheet);
     const partSheetMaster = readPartSheet(ss);
     const partMaster = Object.assign({}, partSheetMaster, localMaster);
@@ -49,9 +56,11 @@ function doPost(e) {
     const data = JSON.parse(raw);
 
     const ss = SpreadsheetApp.getActiveSpreadsheet();
-    const reportSheet = getOrCreateSheet(ss, SHEET_REPORTS, [
+    const headers = [
       'Date', 'Part', 'Specification', 'Description', 'QTY', 'Lot Number', 'Problem', 'Remark', 'Recorded By', 'Recorded At', 'Type', 'Status'
-    ]);
+    ];
+    const reportSheet = getOrCreateSheet(ss, SHEET_REPORTS, headers);
+    const outSheet = getOrCreateSheet(ss, SHEET_OUT, headers);
     const masterSheet = getOrCreateSheet(ss, SHEET_PART_MASTER, [
       'Part', 'Description', 'Specification'
     ]);
@@ -96,7 +105,7 @@ function doPost(e) {
       return jsonResponse({ status: 'error', message: 'Missing required fields' });
     }
 
-    reportSheet.appendRow([
+    const rowValues = [
       dateVal,
       partVal,
       specVal,
@@ -109,7 +118,14 @@ function doPost(e) {
       recordedAt,
       typeVal,
       statusVal
-    ]);
+    ];
+
+    if (typeVal === 'OUT') {
+      outSheet.appendRow(rowValues);
+      syncStatusBetweenSheets(reportSheet, outSheet, partVal, lotVal, problemVal);
+    } else {
+      reportSheet.appendRow(rowValues);
+    }
 
     // Auto-save new Part -> Description & Specification into Part_Master for future auto-fill
     if (partVal && (descVal || specVal)) {
@@ -164,14 +180,60 @@ function deriveStatus(type, problem) {
   return 'รับเข้า';
 }
 
-function readReports(sheet) {
+function syncStatusBetweenSheets(reportSheet, outSheet, partVal, lotVal, problemVal) {
+  const targetPart = String(partVal || '').trim().toUpperCase();
+  const targetLot = String(lotVal || '').trim().toUpperCase();
+  if (!targetPart) return;
+
+  const inLast = reportSheet.getLastRow();
+  if (inLast <= 1) return;
+  const inRows = reportSheet.getRange(2, 1, inLast - 1, 12).getDisplayValues();
+
+  let totalIn = 0;
+  const matchedRowIndices = [];
+  for (let i = 0; i < inRows.length; i++) {
+    const rPart = String(inRows[i][1] || '').trim().toUpperCase();
+    const rLot = String(inRows[i][5] || '').trim().toUpperCase();
+    if (rPart === targetPart && (!targetLot || !rLot || rLot === targetLot)) {
+      totalIn += Number(inRows[i][4]) || 0;
+      matchedRowIndices.push(i + 2); // 1-based sheet row
+    }
+  }
+  if (matchedRowIndices.length === 0) return;
+
+  let totalOut = 0;
+  const outLast = outSheet.getLastRow();
+  if (outLast > 1) {
+    const outRows = outSheet.getRange(2, 1, outLast - 1, 12).getDisplayValues();
+    for (let j = 0; j < outRows.length; j++) {
+      const oPart = String(outRows[j][1] || '').trim().toUpperCase();
+      const oLot = String(outRows[j][5] || '').trim().toUpperCase();
+      if (oPart === targetPart && (!targetLot || !oLot || oLot === targetLot)) {
+        totalOut += Number(outRows[j][4]) || 0;
+      }
+    }
+  }
+
+  let syncedStatus = deriveStatus('OUT', problemVal);
+  if (totalIn > 0 && totalOut < totalIn) {
+    const remaining = totalIn - totalOut;
+    syncedStatus = 'ออกบางส่วน (เหลือ ' + remaining + ')';
+  }
+
+  matchedRowIndices.forEach(rowNum => {
+    reportSheet.getRange(rowNum, 12).setValue(syncedStatus);
+  });
+}
+
+function readReports(sheet, defaultType) {
   const lastRow = sheet.getLastRow();
   if (lastRow <= 1) return [];
   const values = sheet.getRange(2, 1, lastRow - 1, 12).getDisplayValues();
   return values
     .filter(r => r[1] || r[5]) // has Part or Lot Number
     .map(r => {
-      const type = String(r[10] || 'IN').trim().toUpperCase() === 'OUT' ? 'OUT' : 'IN';
+      const fallbackType = defaultType || 'IN';
+      const type = String(r[10] || fallbackType).trim().toUpperCase() === 'OUT' ? 'OUT' : 'IN';
       const problem = r[6];
       const status = String(r[11] || '').trim() || deriveStatus(type, problem);
       return {
