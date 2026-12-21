@@ -195,6 +195,17 @@
     };
   }
 
+  function lookupDescription(partCode) {
+    const clean = String(partCode || '').trim();
+    if (!clean) return '';
+    if (state.partMaster[clean]) return state.partMaster[clean];
+    const upper = clean.toUpperCase();
+    for (const [k, v] of Object.entries(state.partMaster)) {
+      if (String(k).trim().toUpperCase() === upper) return v;
+    }
+    return '';
+  }
+
   function applyParsedLabel(rawText) {
     const parsed = parseLabelCode(rawText);
     if (!parsed || !parsed.part) {
@@ -208,7 +219,7 @@
     }
 
     // Lookup description from Part Master
-    const knownDesc = parsed.description || state.partMaster[parsed.part] || '';
+    const knownDesc = parsed.description || lookupDescription(parsed.part);
     if (knownDesc) {
       els.descInput.value = knownDesc;
       els.descAutoBadge.classList.remove('hidden');
@@ -259,15 +270,19 @@
     els.scannerModal.classList.remove('hidden');
     document.body.style.overflow = 'hidden';
     els.toggleCameraBtn.textContent = 'กำลังเปิดกล้อง...';
-    state.qrScanner = new Html5Qrcode('qrReader');
+    state.qrScanner = new Html5Qrcode('qrReader', {
+      experimentalFeatures: { useBarCodeDetectorIfSupported: true }
+    });
 
     try {
       await state.qrScanner.start(
         { facingMode: 'environment' },
         {
           fps: 15,
-          qrbox: { width: 240, height: 240 },
-          aspectRatio: 1.0,
+          qrbox: (vw, vh) => {
+            const size = Math.floor(Math.min(vw, vh) * 0.78);
+            return { width: size, height: size };
+          },
           videoConstraints: {
             facingMode: 'environment',
             width: { ideal: 1280 },
@@ -370,6 +385,15 @@
           state.partMaster = { ...INITIAL_PART_MASTER, ...state.partMaster, ...data.partMaster };
           saveJson(STORAGE_KEYS.PART_MASTER, state.partMaster);
           updateConnectionUI();
+          // Backfill Description if user already scanned a Part while sheet was loading
+          const currentPart = els.partInput.value.trim();
+          if (currentPart && !els.descInput.value.trim()) {
+            const found = lookupDescription(currentPart);
+            if (found) {
+              els.descInput.value = found;
+              els.descAutoBadge.classList.remove('hidden');
+            }
+          }
         }
         if (Array.isArray(data.recorders)) {
           state.recorders = mergeRecorders(data.recorders, state.recorders);
