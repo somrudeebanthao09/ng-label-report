@@ -12,6 +12,11 @@
 
 const SHEET_REPORTS = 'NG_Reports';
 const SHEET_PART_MASTER = 'Part_Master';
+const SHEET_RECORDERS = 'Recorders';
+
+// External Kingdee Inventory Google Sheet
+const INVENTORY_SPREADSHEET_ID = '1at35N5AItBVGiwRmgF74JAB2u6w4ZQ5MZJX1ExgNJHg';
+const INVENTORY_SHEET_NAME = 'Inventory';
 
 function doGet(e) {
   try {
@@ -22,14 +27,19 @@ function doGet(e) {
     const masterSheet = getOrCreateSheet(ss, SHEET_PART_MASTER, [
       'Part', 'Description', 'Specification'
     ]);
+    const recorderSheet = getOrCreateSheet(ss, SHEET_RECORDERS, ['Name']);
 
     const reports = readReports(reportSheet);
-    const partMaster = readPartMaster(masterSheet);
+    const localMaster = readPartMaster(masterSheet);
+    const inventoryMaster = readInventoryMaster();
+    const partMaster = Object.assign({}, inventoryMaster, localMaster);
+    const recorders = readRecorders(recorderSheet);
 
     return jsonResponse({
       status: 'ok',
       reports: reports,
-      partMaster: partMaster
+      partMaster: partMaster,
+      recorders: recorders
     });
   } catch (err) {
     return jsonResponse({ status: 'error', message: err.toString() });
@@ -48,6 +58,20 @@ function doPost(e) {
     const masterSheet = getOrCreateSheet(ss, SHEET_PART_MASTER, [
       'Part', 'Description', 'Specification'
     ]);
+    const recorderSheet = getOrCreateSheet(ss, SHEET_RECORDERS, ['Name']);
+
+    if (data.action === 'addRecorder') {
+      const newName = String(data.name || '').trim();
+      if (!newName) {
+        return jsonResponse({ status: 'error', message: 'Missing recorder name' });
+      }
+      addRecorderName(recorderSheet, newName);
+      return jsonResponse({
+        status: 'ok',
+        recorders: readRecorders(recorderSheet),
+        message: 'Added recorder successfully'
+      });
+    }
 
     if (data.action === 'importPartMaster' && Array.isArray(data.items)) {
       const added = bulkUpsertPartMaster(masterSheet, data.items);
@@ -87,6 +111,9 @@ function doPost(e) {
     // Auto-save new Part -> Description into Part_Master for future auto-fill
     if (partVal && descVal) {
       upsertPartMaster(masterSheet, partVal, descVal);
+    }
+    if (recordedByVal) {
+      addRecorderName(recorderSheet, recordedByVal);
     }
 
     return jsonResponse({
@@ -153,6 +180,57 @@ function readPartMaster(sheet) {
     }
   });
   return map;
+}
+
+function readInventoryMaster() {
+  const map = {};
+  try {
+    const invSs = SpreadsheetApp.openById(INVENTORY_SPREADSHEET_ID);
+    const invSheet = invSs.getSheetByName(INVENTORY_SHEET_NAME);
+    if (!invSheet) return map;
+    const lastRow = invSheet.getLastRow();
+    if (lastRow <= 1) return map;
+    const values = invSheet.getRange(2, 1, lastRow - 1, 2).getDisplayValues();
+    values.forEach(r => {
+      const code = String(r[0] || '').trim();
+      const name = String(r[1] || '').trim();
+      if (code && name && !map[code]) {
+        map[code] = name;
+      }
+    });
+  } catch (err) {
+    // Fallback gracefully if external sheet access is not yet authorized
+    Logger.log('Inventory read error: ' + err);
+  }
+  return map;
+}
+
+function readRecorders(sheet) {
+  const list = ['นิตยา'];
+  const seen = { 'นิตยา': true };
+  const lastRow = sheet.getLastRow();
+  if (lastRow <= 1) {
+    sheet.appendRow(['นิตยา']);
+    return list;
+  }
+  const values = sheet.getRange(2, 1, lastRow - 1, 1).getDisplayValues();
+  values.forEach(r => {
+    const name = String(r[0] || '').trim();
+    if (name && !seen[name]) {
+      seen[name] = true;
+      list.push(name);
+    }
+  });
+  return list;
+}
+
+function addRecorderName(sheet, name) {
+  const clean = String(name || '').trim();
+  if (!clean) return;
+  const current = readRecorders(sheet);
+  if (current.indexOf(clean) === -1) {
+    sheet.appendRow([clean]);
+  }
 }
 
 function upsertPartMaster(sheet, part, desc) {

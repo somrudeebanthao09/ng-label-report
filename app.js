@@ -11,7 +11,8 @@
     GAS_URL: 'ng_report_gas_url',
     REPORTS: 'ng_report_local_records',
     PART_MASTER: 'ng_report_part_master',
-    RECORDER_NAME: 'ng_report_recorder_name'
+    RECORDER_NAME: 'ng_report_recorder_name',
+    RECORDERS: 'ng_report_recorders'
   };
 
   // Seed Part Master from user's label sample
@@ -45,7 +46,12 @@
     qtyInput: document.getElementById('qtyInput'),
     labelQtyHint: document.getElementById('labelQtyHint'),
     lotInput: document.getElementById('lotInput'),
-    recordedByInput: document.getElementById('recordedByInput'),
+    recordedBySelect: document.getElementById('recordedBySelect'),
+    toggleAddRecorderBtn: document.getElementById('toggleAddRecorderBtn'),
+    addRecorderRow: document.getElementById('addRecorderRow'),
+    newRecorderInput: document.getElementById('newRecorderInput'),
+    saveRecorderBtn: document.getElementById('saveRecorderBtn'),
+    cancelRecorderBtn: document.getElementById('cancelRecorderBtn'),
     remarkInput: document.getElementById('remarkInput'),
     submitBtn: document.getElementById('submitBtn'),
     resetFormBtn: document.getElementById('resetFormBtn'),
@@ -82,9 +88,35 @@
     gasUrl: localStorage.getItem(STORAGE_KEYS.GAS_URL) || DEFAULT_GAS_URL,
     reports: loadJson(STORAGE_KEYS.REPORTS, []),
     partMaster: { ...INITIAL_PART_MASTER, ...loadJson(STORAGE_KEYS.PART_MASTER, {}) },
+    recorders: mergeRecorders(['นิตยา'], loadJson(STORAGE_KEYS.RECORDERS, [])),
     qrScanner: null,
     cameraActive: false
   };
+
+  function mergeRecorders(baseList, extraList) {
+    const out = ['นิตยา'];
+    const seen = new Set(out);
+    [...(baseList || []), ...(extraList || [])].forEach(n => {
+      const clean = String(n || '').trim();
+      if (clean && !seen.has(clean)) {
+        seen.add(clean);
+        out.push(clean);
+      }
+    });
+    return out;
+  }
+
+  function renderRecordersDropdown(preferName) {
+    const currentVal = preferName || els.recordedBySelect.value || localStorage.getItem(STORAGE_KEYS.RECORDER_NAME) || 'นิตยา';
+    els.recordedBySelect.innerHTML = state.recorders
+      .map(name => `<option value="${escapeHtml(name)}">${escapeHtml(name)}</option>`)
+      .join('');
+    if (state.recorders.includes(currentVal)) {
+      els.recordedBySelect.value = currentVal;
+    } else {
+      els.recordedBySelect.value = 'นิตยา';
+    }
+  }
 
   function loadJson(key, fallback) {
     try {
@@ -339,6 +371,11 @@
           saveJson(STORAGE_KEYS.PART_MASTER, state.partMaster);
           updateConnectionUI();
         }
+        if (Array.isArray(data.recorders)) {
+          state.recorders = mergeRecorders(data.recorders, state.recorders);
+          saveJson(STORAGE_KEYS.RECORDERS, state.recorders);
+          renderRecordersDropdown();
+        }
         saveJson(STORAGE_KEYS.REPORTS, state.reports);
         renderTable();
         showToast('ซิงค์ข้อมูลจาก Google Sheet เรียบร้อย', 'success');
@@ -584,7 +621,7 @@
       lotNumber: els.lotInput.value.trim(),
       problem: problemEl ? problemEl.value : '',
       remark: els.remarkInput.value.trim(),
-      recordedBy: els.recordedByInput.value.trim()
+      recordedBy: els.recordedBySelect.value.trim()
     };
 
     if (!payload.date) {
@@ -612,8 +649,8 @@
       return;
     }
     if (!payload.recordedBy) {
-      showToast('กรุณาระบุชื่อผู้บันทึก (Recorded By)', 'error');
-      els.recordedByInput.focus();
+      showToast('กรุณาเลือกชื่อผู้บันทึก (Recorded By)', 'error');
+      els.recordedBySelect.focus();
       return;
     }
 
@@ -821,11 +858,74 @@
     });
   });
 
-  // Initialize
-  const savedRecorder = localStorage.getItem(STORAGE_KEYS.RECORDER_NAME);
-  if (savedRecorder) {
-    els.recordedByInput.value = savedRecorder;
+  // Add new recorder name to Dropdown & Google Sheet
+  async function handleSaveNewRecorder() {
+    const newName = els.newRecorderInput.value.trim();
+    if (!newName) {
+      showToast('กรุณาพิมพ์ชื่อผู้บันทึก', 'error');
+      els.newRecorderInput.focus();
+      return;
+    }
+
+    state.recorders = mergeRecorders(state.recorders, [newName]);
+    saveJson(STORAGE_KEYS.RECORDERS, state.recorders);
+    localStorage.setItem(STORAGE_KEYS.RECORDER_NAME, newName);
+    renderRecordersDropdown(newName);
+    els.newRecorderInput.value = '';
+    els.addRecorderRow.classList.add('hidden');
+
+    if (!state.gasUrl) {
+      showToast(`เพิ่มชื่อ "${newName}" ในเครื่องแล้ว`, 'success');
+      return;
+    }
+
+    els.saveRecorderBtn.disabled = true;
+    try {
+      const res = await fetch(state.gasUrl, {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify({ action: 'addRecorder', name: newName })
+      });
+      const data = await res.json();
+      if (data.status === 'ok') {
+        if (Array.isArray(data.recorders)) {
+          state.recorders = mergeRecorders(data.recorders, state.recorders);
+          saveJson(STORAGE_KEYS.RECORDERS, state.recorders);
+          renderRecordersDropdown(newName);
+        }
+        showToast(`เพิ่มชื่อ "${newName}" ลง Google Sheet เรียบร้อย!`, 'success');
+      }
+    } catch (err) {
+      console.error('Add recorder error:', err);
+      showToast(`เพิ่มชื่อ "${newName}" ใน Dropdown แล้ว (ซิงค์ Sheet ไม่สำเร็จ)`, 'error');
+    } finally {
+      els.saveRecorderBtn.disabled = false;
+    }
   }
+
+  els.toggleAddRecorderBtn.addEventListener('click', () => {
+    els.addRecorderRow.classList.toggle('hidden');
+    if (!els.addRecorderRow.classList.contains('hidden')) {
+      els.newRecorderInput.focus();
+    }
+  });
+  els.cancelRecorderBtn.addEventListener('click', () => {
+    els.newRecorderInput.value = '';
+    els.addRecorderRow.classList.add('hidden');
+  });
+  els.saveRecorderBtn.addEventListener('click', handleSaveNewRecorder);
+  els.newRecorderInput.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      handleSaveNewRecorder();
+    }
+  });
+  els.recordedBySelect.addEventListener('change', () => {
+    localStorage.setItem(STORAGE_KEYS.RECORDER_NAME, els.recordedBySelect.value);
+  });
+
+  // Initialize
+  renderRecordersDropdown(localStorage.getItem(STORAGE_KEYS.RECORDER_NAME) || 'นิตยา');
   updateConnectionUI();
   if (state.gasUrl) {
     fetchFromGoogleSheet();

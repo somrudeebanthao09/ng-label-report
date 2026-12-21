@@ -615,9 +615,17 @@ body {
   gap: 12px;
 }
 
-.date-row {
+.date-row,
+.recorder-row {
   display: flex;
   gap: 6px;
+}
+
+.add-recorder-row {
+  display: flex;
+  gap: 6px;
+  margin-top: 8px;
+  animation: fadeSlideUp 0.2s ease;
 }
 
 .badge-auto {
