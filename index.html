@@ -8,12 +8,12 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Thai:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=14" />
+  <link rel="stylesheet" href="styles.css?v=15" />
   <!-- QR Code Camera Scanner -->
   <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js" defer></script>
   <!-- Excel (.xlsx) Export -->
   <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js" defer></script>
-  <script src="app.js?v=14" defer></script>
+  <script src="app.js?v=15" defer></script>
 </head>
 <body>
   <header class="topbar">
@@ -179,6 +179,11 @@
         </div>
 
         <div class="field">
+          <label for="locationInput" class="label">Location (โลเคชั่นที่เก็บ) <span class="hint">(ใช้ตั้งชื่อรูปใน Google Drive)</span></label>
+          <input id="locationInput" type="text" class="input" placeholder="เช่น Zone-A / Rack-2 / Line-H9" />
+        </div>
+
+        <div class="field">
           <span class="label">Problem (ประเภทปัญหา) <span class="required">*</span></span>
           <div class="problem-toggle" role="radiogroup" aria-label="Problem Type">
             <label class="problem-option problem-rework">
@@ -220,6 +225,17 @@
             <label for="remarkInput" class="label">Remark (หมายเหตุ)</label>
             <input id="remarkInput" type="text" class="input" placeholder="ระบุอาการเสีย / หมายเหตุ (ถ้ามี)" />
           </div>
+        </div>
+
+        <div class="field">
+          <label class="label">รูปภาพหลักฐาน (เก็บลง Google Drive อัตโนมัติ)</label>
+          <div class="photo-actions-row">
+            <button id="openPhotoCamBtn" type="button" class="btn btn-outline">
+              📸 ถ่ายรูปหลักฐาน (ถ่ายได้หลายรูป)
+            </button>
+            <span id="photoCountBadge" class="badge-auto hidden">0 รูป</span>
+          </div>
+          <div id="photoPreviewList" class="photo-preview-list hidden"></div>
         </div>
 
         <div class="form-actions">
@@ -308,14 +324,16 @@
               <th>Description</th>
               <th class="num">QTY</th>
               <th>Lot Number</th>
+              <th>Location</th>
               <th>Problem / สถานะ</th>
               <th>Remark</th>
               <th>ผู้บันทึก</th>
+              <th>รูป</th>
             </tr>
           </thead>
           <tbody id="reportTableBody">
             <tr>
-              <td colspan="10" class="empty-cell">ยังไม่มีข้อมูล NG</td>
+              <td colspan="12" class="empty-cell">ยังไม่มีข้อมูล NG</td>
             </tr>
           </tbody>
         </table>
@@ -358,6 +376,42 @@
       <button id="modalPhotoScanBtn" type="button" class="btn btn-outline btn-sm">
         📸 ใช้กล้องมือถือถ่ายภาพสแกน
       </button>
+    </div>
+  </div>
+
+  <!-- Full-Screen Multi-Photo Evidence Camera Modal -->
+  <div id="photoCamModal" class="scanner-modal hidden" role="dialog" aria-modal="true" aria-labelledby="photoCamTitle">
+    <div class="scanner-modal-header">
+      <div class="scanner-title-wrap">
+        <span class="scanner-dot"></span>
+        <h3 id="photoCamTitle">ถ่ายรูปหลักฐาน NG</h3>
+      </div>
+      <button id="closePhotoCamBtn" type="button" class="btn btn-scanner-close">✕ ปิด</button>
+    </div>
+
+    <div class="scanner-viewport">
+      <div class="photo-cam-frame">
+        <video id="photoVideo" autoplay playsinline muted></video>
+        <div id="shutterFlash" class="shutter-flash hidden"></div>
+      </div>
+      <canvas id="photoCanvas" class="hidden"></canvas>
+    </div>
+
+    <div id="modalPhotoThumbs" class="modal-photo-thumbs"></div>
+
+    <div class="scanner-modal-footer">
+      <div class="photo-modal-btns">
+        <button id="snapPhotoBtn" type="button" class="btn btn-primary btn-lg">
+          📸 ถ่ายรูป
+        </button>
+        <button id="donePhotoCamBtn" type="button" class="btn btn-success">
+          ✓ เสร็จสิ้น (<span id="modalPhotoCount">0</span>)
+        </button>
+      </div>
+      <button id="nativeMultiPhotoBtn" type="button" class="btn btn-outline btn-sm">
+        📁 เปิดกล้องมือถือถ่าย (เลือกหลายรูป)
+      </button>
+      <input id="nativeMultiPhotoInput" type="file" accept="image/*" capture="environment" multiple class="hidden" />
     </div>
   </div>
 

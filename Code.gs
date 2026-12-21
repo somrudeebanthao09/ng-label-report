@@ -20,7 +20,7 @@ function doGet(e) {
   try {
     const ss = SpreadsheetApp.getActiveSpreadsheet();
     const headers = [
-      'Date', 'Part', 'Specification', 'Description', 'QTY', 'Lot Number', 'Problem', 'Remark', 'Recorded By', 'Recorded At', 'Type', 'Status'
+      'Date', 'Part', 'Specification', 'Description', 'QTY', 'Lot Number', 'Problem', 'Remark', 'Recorded By', 'Recorded At', 'Type', 'Status', 'Location', 'Photo URL'
     ];
     const reportSheet = getOrCreateSheet(ss, SHEET_REPORTS, headers);
     const outSheet = getOrCreateSheet(ss, SHEET_OUT, headers);
@@ -57,7 +57,7 @@ function doPost(e) {
 
     const ss = SpreadsheetApp.getActiveSpreadsheet();
     const headers = [
-      'Date', 'Part', 'Specification', 'Description', 'QTY', 'Lot Number', 'Problem', 'Remark', 'Recorded By', 'Recorded At', 'Type', 'Status'
+      'Date', 'Part', 'Specification', 'Description', 'QTY', 'Lot Number', 'Problem', 'Remark', 'Recorded By', 'Recorded At', 'Type', 'Status', 'Location', 'Photo URL'
     ];
     const reportSheet = getOrCreateSheet(ss, SHEET_REPORTS, headers);
     const outSheet = getOrCreateSheet(ss, SHEET_OUT, headers);
@@ -99,10 +99,17 @@ function doPost(e) {
     const recordedByVal = String(data.recordedBy || '').trim();
     const typeVal = String(data.type || 'IN').trim().toUpperCase() === 'OUT' ? 'OUT' : 'IN';
     const statusVal = String(data.status || '').trim() || deriveStatus(typeVal, problemVal);
+    const locationVal = String(data.location || '').trim();
+    const photosArr = Array.isArray(data.photos) ? data.photos : [];
     const recordedAt = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyy-MM-dd HH:mm:ss');
 
     if (!partVal || !lotVal || !problemVal || qtyVal <= 0) {
       return jsonResponse({ status: 'error', message: 'Missing required fields' });
+    }
+
+    let photoUrlVal = '';
+    if (photosArr.length > 0) {
+      photoUrlVal = savePhotosToDrive(ss.getName(), dateVal, problemVal, locationVal, photosArr);
     }
 
     const rowValues = [
@@ -117,7 +124,9 @@ function doPost(e) {
       recordedByVal,
       recordedAt,
       typeVal,
-      statusVal
+      statusVal,
+      locationVal,
+      photoUrlVal
     ];
 
     if (typeVal === 'OUT') {
@@ -150,7 +159,9 @@ function doPost(e) {
         recordedBy: recordedByVal,
         recordedAt: recordedAt,
         type: typeVal,
-        status: statusVal
+        status: statusVal,
+        location: locationVal,
+        photoUrl: photoUrlVal
       }
     });
   } catch (err) {
@@ -225,10 +236,46 @@ function syncStatusBetweenSheets(reportSheet, outSheet, partVal, lotVal, problem
   });
 }
 
+function getOrCreateFolder(parent, name) {
+  const safeName = String(name || 'Unknown').replace(/[\\/:*?"<>|]/g, '-').trim() || 'Unknown';
+  const it = parent.getFoldersByName(safeName);
+  if (it.hasNext()) return it.next();
+  return parent.createFolder(safeName);
+}
+
+// Save photos to Drive: <SheetName> / <Date> / <Rework|Scrap> / <Date>_<Location>.jpg
+function savePhotosToDrive(sheetName, dateVal, problemVal, locationVal, photosArr) {
+  const rootFolder = getOrCreateFolder(DriveApp.getRootFolder(), sheetName || 'NG Report System');
+  const dateFolder = getOrCreateFolder(rootFolder, dateVal || 'NoDate');
+  const probFolder = getOrCreateFolder(dateFolder, problemVal || 'Other');
+
+  const safeDate = String(dateVal || 'NoDate').replace(/[\\/:*?"<>|]/g, '-').trim();
+  const safeLoc = String(locationVal || 'NoLocation').replace(/[\\/:*?"<>|]/g, '-').trim() || 'NoLocation';
+  const urls = [];
+
+  photosArr.forEach((b64, idx) => {
+    const raw = String(b64 || '');
+    const match = raw.match(/^data:(image\/[a-zA-Z0-9.+-]+);base64,(.+)$/);
+    const mime = match ? match[1] : 'image/jpeg';
+    const dataPart = match ? match[2] : raw;
+    if (!dataPart) return;
+
+    const suffix = photosArr.length > 1 ? '_' + (idx + 1) : '';
+    const fileName = safeDate + '_' + safeLoc + suffix + '.jpg';
+    const blob = Utilities.newBlob(Utilities.base64Decode(dataPart), mime, fileName);
+    const file = probFolder.createFile(blob);
+    urls.push(file.getUrl());
+  });
+
+  // Return folder URL when multiple photos, or single file URL
+  return urls.length > 1 ? probFolder.getUrl() : (urls[0] || '');
+}
+
 function readReports(sheet, defaultType) {
   const lastRow = sheet.getLastRow();
   if (lastRow <= 1) return [];
-  const values = sheet.getRange(2, 1, lastRow - 1, 12).getDisplayValues();
+  const numCols = Math.max(12, Math.min(14, sheet.getLastColumn()));
+  const values = sheet.getRange(2, 1, lastRow - 1, numCols).getDisplayValues();
   return values
     .filter(r => r[1] || r[5]) // has Part or Lot Number
     .map(r => {
@@ -248,7 +295,9 @@ function readReports(sheet, defaultType) {
         recordedBy: r[8],
         recordedAt: r[9],
         type: type,
-        status: status
+        status: status,
+        location: r[12] || '',
+        photoUrl: r[13] || ''
       };
     })
     .reverse(); // newest first

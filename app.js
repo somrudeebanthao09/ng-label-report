@@ -57,6 +57,21 @@
     qtyInput: document.getElementById('qtyInput'),
     labelQtyHint: document.getElementById('labelQtyHint'),
     lotInput: document.getElementById('lotInput'),
+    locationInput: document.getElementById('locationInput'),
+    openPhotoCamBtn: document.getElementById('openPhotoCamBtn'),
+    photoCountBadge: document.getElementById('photoCountBadge'),
+    photoPreviewList: document.getElementById('photoPreviewList'),
+    photoCamModal: document.getElementById('photoCamModal'),
+    closePhotoCamBtn: document.getElementById('closePhotoCamBtn'),
+    donePhotoCamBtn: document.getElementById('donePhotoCamBtn'),
+    snapPhotoBtn: document.getElementById('snapPhotoBtn'),
+    photoVideo: document.getElementById('photoVideo'),
+    photoCanvas: document.getElementById('photoCanvas'),
+    shutterFlash: document.getElementById('shutterFlash'),
+    modalPhotoThumbs: document.getElementById('modalPhotoThumbs'),
+    modalPhotoCount: document.getElementById('modalPhotoCount'),
+    nativeMultiPhotoBtn: document.getElementById('nativeMultiPhotoBtn'),
+    nativeMultiPhotoInput: document.getElementById('nativeMultiPhotoInput'),
     recordedBySelect: document.getElementById('recordedBySelect'),
     toggleAddRecorderBtn: document.getElementById('toggleAddRecorderBtn'),
     addRecorderRow: document.getElementById('addRecorderRow'),
@@ -101,6 +116,8 @@
     reports: loadJson(STORAGE_KEYS.REPORTS, []),
     partMaster: { ...INITIAL_PART_MASTER, ...loadJson(STORAGE_KEYS.PART_MASTER, {}) },
     recorders: mergeRecorders(['นิตยา'], loadJson(STORAGE_KEYS.RECORDERS, [])),
+    photos: [],
+    photoStream: null,
     qrScanner: null,
     cameraActive: false
   };
@@ -334,6 +351,9 @@
       if (latestIn.lotNumber && !els.lotInput.value.trim()) {
         els.lotInput.value = latestIn.lotNumber;
       }
+      if (latestIn.location && !els.locationInput.value.trim()) {
+        els.locationInput.value = latestIn.location;
+      }
       if (latestIn.problem) {
         const radio = els.ngForm.querySelector(`input[name="problem"][value="${latestIn.problem}"]`);
         if (radio) radio.checked = true;
@@ -395,6 +415,145 @@
       els.qtyInput.focus();
       els.qtyInput.select();
     }
+  }
+
+  // ============================================================
+  // Multi-Photo Evidence Camera Popup (No Save to Phone)
+  // ============================================================
+  function renderPhotoPreviews() {
+    const count = state.photos.length;
+    if (els.photoCountBadge) {
+      els.photoCountBadge.textContent = `${count} รูป`;
+      els.photoCountBadge.classList.toggle('hidden', count === 0);
+    }
+    if (els.modalPhotoCount) {
+      els.modalPhotoCount.textContent = String(count);
+    }
+
+    const buildThumbsHtml = () => state.photos.map((src, idx) => `
+      <div class="photo-thumb-item">
+        <img src="${src}" alt="Evidence ${idx + 1}" />
+        <button type="button" class="photo-remove-btn" data-remove-photo="${idx}" title="ลบรูปนี้">✕</button>
+      </div>
+    `).join('');
+
+    if (els.photoPreviewList) {
+      els.photoPreviewList.classList.toggle('hidden', count === 0);
+      els.photoPreviewList.innerHTML = buildThumbsHtml();
+      els.photoPreviewList.querySelectorAll('[data-remove-photo]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const i = Number(btn.dataset.removePhoto);
+          state.photos.splice(i, 1);
+          renderPhotoPreviews();
+        });
+      });
+    }
+
+    if (els.modalPhotoThumbs) {
+      els.modalPhotoThumbs.innerHTML = buildThumbsHtml();
+      els.modalPhotoThumbs.querySelectorAll('[data-remove-photo]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const i = Number(btn.dataset.removePhoto);
+          state.photos.splice(i, 1);
+          renderPhotoPreviews();
+        });
+      });
+    }
+  }
+
+  async function openPhotoCamera() {
+    els.photoCamModal.classList.remove('hidden');
+    document.body.style.overflow = 'hidden';
+    renderPhotoPreviews();
+
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      showToast('เบราว์เซอร์ไม่รองรับกล้อง Live กดปุ่ม "เปิดกล้องมือถือถ่าย" ด้านล่างแทนได้ครับ', 'error');
+      return;
+    }
+
+    try {
+      state.photoStream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: 'environment', width: { ideal: 1280 }, height: { ideal: 720 } },
+        audio: false
+      });
+      els.photoVideo.srcObject = state.photoStream;
+    } catch (err) {
+      console.error('Photo camera error:', err);
+      showToast('เปิดกล้อง Live ไม่ได้ กดปุ่ม "เปิดกล้องมือถือถ่าย" ด้านล่างแทนได้ครับ', 'error');
+    }
+  }
+
+  function closePhotoCamera() {
+    if (state.photoStream) {
+      state.photoStream.getTracks().forEach(t => t.stop());
+      state.photoStream = null;
+    }
+    els.photoVideo.srcObject = null;
+    els.photoCamModal.classList.add('hidden');
+    document.body.style.overflow = '';
+  }
+
+  function snapPhotoFromVideo() {
+    const video = els.photoVideo;
+    if (!video || !video.videoWidth) {
+      showToast('กล้องยังไม่พร้อม กรุณารอสักครู่หรือใช้ปุ่มกล้องมือถือ', 'error');
+      return;
+    }
+    const maxW = 1280;
+    const scale = Math.min(1, maxW / video.videoWidth);
+    const w = Math.round(video.videoWidth * scale);
+    const h = Math.round(video.videoHeight * scale);
+    els.photoCanvas.width = w;
+    els.photoCanvas.height = h;
+    const ctx = els.photoCanvas.getContext('2d');
+    ctx.drawImage(video, 0, 0, w, h);
+    const dataUrl = els.photoCanvas.toDataURL('image/jpeg', 0.78);
+    state.photos.push(dataUrl);
+    renderPhotoPreviews();
+
+    els.shutterFlash.classList.remove('hidden');
+    setTimeout(() => els.shutterFlash.classList.add('hidden'), 140);
+    showToast(`ถ่ายรูปที่ ${state.photos.length} สำเร็จ`, 'success');
+  }
+
+  function compressImageFile(file) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => {
+        const img = new Image();
+        img.onload = () => {
+          const maxW = 1280;
+          const scale = Math.min(1, maxW / img.width);
+          const w = Math.round(img.width * scale);
+          const h = Math.round(img.height * scale);
+          els.photoCanvas.width = w;
+          els.photoCanvas.height = h;
+          const ctx = els.photoCanvas.getContext('2d');
+          ctx.drawImage(img, 0, 0, w, h);
+          resolve(els.photoCanvas.toDataURL('image/jpeg', 0.78));
+        };
+        img.onerror = reject;
+        img.src = reader.result;
+      };
+      reader.onerror = reject;
+      reader.readAsDataURL(file);
+    });
+  }
+
+  async function handleNativeMultiPhotos(fileList) {
+    const files = Array.from(fileList || []);
+    if (!files.length) return;
+    for (const f of files) {
+      try {
+        const dataUrl = await compressImageFile(f);
+        state.photos.push(dataUrl);
+      } catch {
+        // skip unreadable file
+      }
+    }
+    els.nativeMultiPhotoInput.value = '';
+    renderPhotoPreviews();
+    showToast(`เพิ่มรูปหลักฐานแล้ว (รวม ${state.photos.length} รูป)`, 'success');
   }
 
   // ============================================================
@@ -616,7 +775,7 @@
       if (typeFilter !== 'ALL' && rowType !== typeFilter) return false;
       if (prob !== 'ALL' && row.problem !== prob) return false;
       if (query) {
-        const hay = `${row.part} ${row.specification || ''} ${row.description} ${row.lotNumber} ${row.remark} ${row.recordedBy || ''} ${row.status || ''}`.toLowerCase();
+        const hay = `${row.part} ${row.specification || ''} ${row.description} ${row.lotNumber} ${row.location || ''} ${row.remark} ${row.recordedBy || ''} ${row.status || ''}`.toLowerCase();
         if (!hay.includes(query)) return false;
       }
       return true;
@@ -661,7 +820,7 @@
     }
 
     if (rows.length === 0) {
-      els.reportTableBody.innerHTML = '<tr><td colspan="10" class="empty-cell">ยังไม่มีข้อมูล NG ที่ตรงกับตัวกรอง</td></tr>';
+      els.reportTableBody.innerHTML = '<tr><td colspan="12" class="empty-cell">ยังไม่มีข้อมูล NG ที่ตรงกับตัวกรอง</td></tr>';
       return;
     }
 
@@ -670,6 +829,9 @@
       const typeTag = rowType === 'OUT' ? 'tag-out' : 'tag-in';
       const tagClass = r.problem === 'Scrap' ? 'tag-scrap' : r.problem === 'Rework' ? 'tag-rework' : '';
       const statusText = r.status || deriveStatus(rowType, r.problem);
+      const photoLink = r.photoUrl
+        ? `<a href="${escapeHtml(r.photoUrl)}" target="_blank" rel="noopener noreferrer" class="btn btn-outline btn-xs">ดูรูป</a>`
+        : '-';
       const delay = Math.min(idx * 35, 350);
       return `
         <tr style="animation-delay: ${delay}ms">
@@ -680,9 +842,11 @@
           <td data-label="Description">${escapeHtml(r.description)}</td>
           <td data-label="QTY" class="num">${(Number(r.qty) || 0).toLocaleString()}</td>
           <td data-label="Lot Number" class="input-mono">${escapeHtml(r.lotNumber)}</td>
+          <td data-label="Location">${escapeHtml(r.location || '-')}</td>
           <td data-label="Problem / สถานะ">${tagClass ? `<span class="tag ${tagClass}">${escapeHtml(statusText)}</span>` : escapeHtml(statusText || '-')}</td>
           <td data-label="Remark">${escapeHtml(r.remark || '-')}</td>
           <td data-label="ผู้บันทึก">${escapeHtml(r.recordedBy || '-')}</td>
+          <td data-label="รูป">${photoLink}</td>
         </tr>
       `;
     }).join('');
@@ -713,10 +877,12 @@
         'Description': r.description || '',
         'QTY': Number(r.qty) || 0,
         'Lot Number': r.lotNumber || '',
+        'Location': r.location || '',
         'Problem': r.problem || '',
         'Status': r.status || deriveStatus(rowType, r.problem),
         'Remark': r.remark || '',
-        'Recorded By': r.recordedBy || ''
+        'Recorded By': r.recordedBy || '',
+        'Photo URL': r.photoUrl || ''
       };
     });
 
@@ -729,10 +895,12 @@
       { wch: 30 }, // Description
       { wch: 10 }, // QTY
       { wch: 16 }, // Lot Number
+      { wch: 16 }, // Location
       { wch: 12 }, // Problem
       { wch: 18 }, // Status
       { wch: 24 }, // Remark
-      { wch: 18 }  // Recorded By
+      { wch: 18 }, // Recorded By
+      { wch: 34 }  // Photo URL
     ];
 
     const wb = XLSX.utils.book_new();
@@ -899,9 +1067,11 @@
       description: els.descInput.value.trim(),
       qty: Number(els.qtyInput.value),
       lotNumber: els.lotInput.value.trim(),
+      location: els.locationInput.value.trim(),
       problem: probVal,
       remark: els.remarkInput.value.trim(),
-      recordedBy: els.recordedBySelect.value.trim()
+      recordedBy: els.recordedBySelect.value.trim(),
+      photos: state.photos.slice()
     };
 
     if (!payload.date) {
@@ -948,7 +1118,10 @@
       els.qtyInput.value = '';
       els.labelQtyHint.classList.add('hidden');
       els.lotInput.value = '';
+      els.locationInput.value = '';
       els.remarkInput.value = '';
+      state.photos = [];
+      renderPhotoPreviews();
       els.scanFeedback.textContent = '';
       els.ngForm.querySelectorAll('input[name="problem"]').forEach(r => { r.checked = false; });
       els.scanInput.focus();
@@ -961,6 +1134,8 @@
     els.specAutoBadge.classList.add('hidden');
     els.descAutoBadge.classList.add('hidden');
     els.labelQtyHint.classList.add('hidden');
+    state.photos = [];
+    renderPhotoPreviews();
     els.scanFeedback.textContent = '';
     els.scanInput.focus();
   });
@@ -1215,6 +1390,14 @@
     localStorage.setItem(STORAGE_KEYS.RECORDER_NAME, els.recordedBySelect.value);
   });
 
+  // Photo Evidence Camera listeners
+  els.openPhotoCamBtn.addEventListener('click', openPhotoCamera);
+  els.closePhotoCamBtn.addEventListener('click', closePhotoCamera);
+  els.donePhotoCamBtn.addEventListener('click', closePhotoCamera);
+  els.snapPhotoBtn.addEventListener('click', snapPhotoFromVideo);
+  els.nativeMultiPhotoBtn.addEventListener('click', () => els.nativeMultiPhotoInput.click());
+  els.nativeMultiPhotoInput.addEventListener('change', (e) => handleNativeMultiPhotos(e.target.files));
+
   // Initialize
   setMode('IN');
   renderRecordersDropdown(localStorage.getItem(STORAGE_KEYS.RECORDER_NAME) || 'นิตยา');
@@ -1228,7 +1411,7 @@
 
   async function loadStaticPartMaster() {
     try {
-      const res = await fetch('part-master.json?v=14');
+      const res = await fetch('part-master.json?v=15');
       if (!res.ok) return;
       const staticMap = await res.json();
       if (staticMap && typeof staticMap === 'object') {
