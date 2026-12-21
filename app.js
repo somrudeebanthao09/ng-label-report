@@ -951,9 +951,33 @@
   // Initialize
   renderRecordersDropdown(localStorage.getItem(STORAGE_KEYS.RECORDER_NAME) || 'นิตยา');
   updateConnectionUI();
+  loadStaticPartMaster();
   if (state.gasUrl) {
     fetchFromGoogleSheet();
   } else {
     renderTable();
+  }
+
+  async function loadStaticPartMaster() {
+    try {
+      const res = await fetch('part-master.json?v=10');
+      if (!res.ok) return;
+      const staticMap = await res.json();
+      if (staticMap && typeof staticMap === 'object') {
+        state.partMaster = { ...staticMap, ...state.partMaster };
+        saveJson(STORAGE_KEYS.PART_MASTER, state.partMaster);
+        updateConnectionUI();
+        const currentPart = els.partInput.value.trim();
+        if (currentPart && !els.descInput.value.trim()) {
+          const found = lookupDescription(currentPart);
+          if (found) {
+            els.descInput.value = found;
+            els.descAutoBadge.classList.remove('hidden');
+          }
+        }
+      }
+    } catch {
+      // ignore if offline
+    }
   }
 })();
