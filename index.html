@@ -8,12 +8,12 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Thai:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=11" />
+  <link rel="stylesheet" href="styles.css?v=12" />
   <!-- QR Code Camera Scanner -->
   <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js" defer></script>
   <!-- Excel (.xlsx) Export -->
   <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js" defer></script>
-  <script src="app.js?v=11" defer></script>
+  <script src="app.js?v=12" defer></script>
 </head>
 <body>
   <header class="topbar">
@@ -123,12 +123,22 @@
           </div>
         </div>
 
-        <div class="field">
-          <label for="descInput" class="label">
-            Description (รายละเอียด)
-            <span id="descAutoBadge" class="badge-auto hidden">ดึงอัตโนมัติจาก Part Master</span>
-          </label>
-          <input id="descInput" type="text" class="input" placeholder="เช่น Terminal Lug&amp;Screw 25A Assy" />
+        <div class="form-row two-col">
+          <div class="field">
+            <label for="specInput" class="label">
+              Specification
+              <span id="specAutoBadge" class="badge-auto hidden">Auto</span>
+            </label>
+            <input id="specInput" type="text" class="input" placeholder="เช่น 51207611A(B01)-S" />
+          </div>
+
+          <div class="field">
+            <label for="descInput" class="label">
+              Description (รายละเอียด)
+              <span id="descAutoBadge" class="badge-auto hidden">Auto</span>
+            </label>
+            <input id="descInput" type="text" class="input" placeholder="เช่น Terminal Lug&amp;Screw 25A Assy" />
+          </div>
         </div>
 
         <div class="form-row two-col">
@@ -263,6 +273,7 @@
             <tr>
               <th>Date</th>
               <th>Part</th>
+              <th>Specification</th>
               <th>Description</th>
               <th class="num">QTY</th>
               <th>Lot Number</th>
@@ -273,7 +284,7 @@
           </thead>
           <tbody id="reportTableBody">
             <tr>
-              <td colspan="8" class="empty-cell">ยังไม่มีข้อมูล NG</td>
+              <td colspan="9" class="empty-cell">ยังไม่มีข้อมูล NG</td>
             </tr>
           </tbody>
         </table>

@@ -41,6 +41,8 @@
     dateInput: document.getElementById('dateInput'),
     todayBtn: document.getElementById('todayBtn'),
     partInput: document.getElementById('partInput'),
+    specInput: document.getElementById('specInput'),
+    specAutoBadge: document.getElementById('specAutoBadge'),
     descInput: document.getElementById('descInput'),
     descAutoBadge: document.getElementById('descAutoBadge'),
     qtyInput: document.getElementById('qtyInput'),
@@ -195,15 +197,42 @@
     };
   }
 
-  function lookupDescription(partCode) {
+  function lookupPartInfo(partCode) {
     const clean = String(partCode || '').trim();
-    if (!clean) return '';
-    if (state.partMaster[clean]) return state.partMaster[clean];
-    const upper = clean.toUpperCase();
-    for (const [k, v] of Object.entries(state.partMaster)) {
-      if (String(k).trim().toUpperCase() === upper) return v;
+    if (!clean) return { description: '', specification: '' };
+    let entry = state.partMaster[clean];
+    if (!entry) {
+      const upper = clean.toUpperCase();
+      for (const [k, v] of Object.entries(state.partMaster)) {
+        if (String(k).trim().toUpperCase() === upper) {
+          entry = v;
+          break;
+        }
+      }
     }
-    return '';
+    if (!entry) return { description: '', specification: '' };
+    if (typeof entry === 'string') return { description: entry, specification: '' };
+    return {
+      description: String(entry.d || entry.description || '').trim(),
+      specification: String(entry.s || entry.specification || '').trim()
+    };
+  }
+
+  function applyPartAutoFill(partCode, parsedDesc) {
+    const info = lookupPartInfo(partCode);
+    const finalDesc = parsedDesc || info.description;
+    if (finalDesc) {
+      els.descInput.value = finalDesc;
+      els.descAutoBadge.classList.remove('hidden');
+    } else {
+      els.descAutoBadge.classList.add('hidden');
+    }
+    if (info.specification) {
+      els.specInput.value = info.specification;
+      els.specAutoBadge.classList.remove('hidden');
+    } else {
+      els.specAutoBadge.classList.add('hidden');
+    }
   }
 
   function applyParsedLabel(rawText) {
@@ -218,14 +247,8 @@
       els.lotInput.value = parsed.lotNumber;
     }
 
-    // Lookup description from Part Master
-    const knownDesc = parsed.description || lookupDescription(parsed.part);
-    if (knownDesc) {
-      els.descInput.value = knownDesc;
-      els.descAutoBadge.classList.remove('hidden');
-    } else {
-      els.descAutoBadge.classList.add('hidden');
-    }
+    // Lookup description & specification from Part Master
+    applyPartAutoFill(parsed.part, parsed.description);
 
     if (parsed.qty) {
       els.qtyInput.value = parsed.qty;
@@ -385,14 +408,10 @@
           state.partMaster = { ...INITIAL_PART_MASTER, ...state.partMaster, ...data.partMaster };
           saveJson(STORAGE_KEYS.PART_MASTER, state.partMaster);
           updateConnectionUI();
-          // Backfill Description if user already scanned a Part while sheet was loading
+          // Backfill Description & Specification if user already scanned a Part while sheet was loading
           const currentPart = els.partInput.value.trim();
-          if (currentPart && !els.descInput.value.trim()) {
-            const found = lookupDescription(currentPart);
-            if (found) {
-              els.descInput.value = found;
-              els.descAutoBadge.classList.remove('hidden');
-            }
+          if (currentPart && (!els.descInput.value.trim() || !els.specInput.value.trim())) {
+            applyPartAutoFill(currentPart);
           }
         }
         if (Array.isArray(data.recorders)) {
@@ -418,8 +437,8 @@
 
   async function submitToGoogleSheet(payload) {
     // Save Part Master locally
-    if (payload.part && payload.description) {
-      state.partMaster[payload.part] = payload.description;
+    if (payload.part && (payload.description || payload.specification)) {
+      state.partMaster[payload.part] = { d: payload.description, s: payload.specification };
       saveJson(STORAGE_KEYS.PART_MASTER, state.partMaster);
     }
 
@@ -473,7 +492,7 @@
       if (to && rowDate > to) return false;
       if (prob !== 'ALL' && row.problem !== prob) return false;
       if (query) {
-        const hay = `${row.part} ${row.description} ${row.lotNumber} ${row.remark} ${row.recordedBy || ''}`.toLowerCase();
+        const hay = `${row.part} ${row.specification || ''} ${row.description} ${row.lotNumber} ${row.remark} ${row.recordedBy || ''}`.toLowerCase();
         if (!hay.includes(query)) return false;
       }
       return true;
@@ -518,7 +537,7 @@
     }
 
     if (rows.length === 0) {
-      els.reportTableBody.innerHTML = '<tr><td colspan="8" class="empty-cell">ยังไม่มีข้อมูล NG ที่ตรงกับตัวกรอง</td></tr>';
+      els.reportTableBody.innerHTML = '<tr><td colspan="9" class="empty-cell">ยังไม่มีข้อมูล NG ที่ตรงกับตัวกรอง</td></tr>';
       return;
     }
 
@@ -529,6 +548,7 @@
         <tr style="animation-delay: ${delay}ms">
           <td data-label="Date">${escapeHtml(r.date)}</td>
           <td data-label="Part" class="input-mono">${escapeHtml(r.part)}</td>
+          <td data-label="Specification">${escapeHtml(r.specification || '-')}</td>
           <td data-label="Description">${escapeHtml(r.description)}</td>
           <td data-label="QTY" class="num">${(Number(r.qty) || 0).toLocaleString()}</td>
           <td data-label="Lot Number" class="input-mono">${escapeHtml(r.lotNumber)}</td>
@@ -558,6 +578,7 @@
     const excelRows = rows.map(r => ({
       'Date': r.date || '',
       'Part': r.part || '',
+      'Specification': r.specification || '',
       'Description': r.description || '',
       'QTY': Number(r.qty) || 0,
       'Lot Number': r.lotNumber || '',
@@ -570,6 +591,7 @@
     ws['!cols'] = [
       { wch: 13 }, // Date
       { wch: 16 }, // Part
+      { wch: 22 }, // Specification
       { wch: 30 }, // Description
       { wch: 10 }, // QTY
       { wch: 16 }, // Lot Number
@@ -625,11 +647,11 @@
 
   els.partInput.addEventListener('input', () => {
     const part = els.partInput.value.trim();
-    if (part && state.partMaster[part] && !els.descInput.value.trim()) {
-      els.descInput.value = state.partMaster[part];
-      els.descAutoBadge.classList.remove('hidden');
-    } else if (!part) {
+    if (part) {
+      applyPartAutoFill(part);
+    } else {
       els.descAutoBadge.classList.add('hidden');
+      els.specAutoBadge.classList.add('hidden');
     }
   });
 
@@ -640,6 +662,7 @@
     const payload = {
       date: els.dateInput.value,
       part: els.partInput.value.trim(),
+      specification: els.specInput.value.trim(),
       description: els.descInput.value.trim(),
       qty: Number(els.qtyInput.value),
       lotNumber: els.lotInput.value.trim(),
@@ -685,6 +708,8 @@
       // Keep Date if user wants to enter multiple items for the same date, clear scan & item fields
       els.scanInput.value = '';
       els.partInput.value = '';
+      els.specInput.value = '';
+      els.specAutoBadge.classList.add('hidden');
       els.descInput.value = '';
       els.descAutoBadge.classList.add('hidden');
       els.qtyInput.value = '';
@@ -700,6 +725,7 @@
   els.resetFormBtn.addEventListener('click', () => {
     els.ngForm.reset();
     els.scanInput.value = '';
+    els.specAutoBadge.classList.add('hidden');
     els.descAutoBadge.classList.add('hidden');
     els.labelQtyHint.classList.add('hidden');
     els.scanFeedback.textContent = '';
@@ -960,7 +986,7 @@
 
   async function loadStaticPartMaster() {
     try {
-      const res = await fetch('part-master.json?v=11');
+      const res = await fetch('part-master.json?v=12');
       if (!res.ok) return;
       const staticMap = await res.json();
       if (staticMap && typeof staticMap === 'object') {
@@ -968,12 +994,8 @@
         saveJson(STORAGE_KEYS.PART_MASTER, state.partMaster);
         updateConnectionUI();
         const currentPart = els.partInput.value.trim();
-        if (currentPart && !els.descInput.value.trim()) {
-          const found = lookupDescription(currentPart);
-          if (found) {
-            els.descInput.value = found;
-            els.descAutoBadge.classList.remove('hidden');
-          }
+        if (currentPart && (!els.descInput.value.trim() || !els.specInput.value.trim())) {
+          applyPartAutoFill(currentPart);
         }
       }
     } catch {

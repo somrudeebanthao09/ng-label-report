@@ -19,7 +19,7 @@ function doGet(e) {
   try {
     const ss = SpreadsheetApp.getActiveSpreadsheet();
     const reportSheet = getOrCreateSheet(ss, SHEET_REPORTS, [
-      'Date', 'Part', 'Description', 'QTY', 'Lot Number', 'Problem', 'Remark', 'Recorded By', 'Recorded At'
+      'Date', 'Part', 'Specification', 'Description', 'QTY', 'Lot Number', 'Problem', 'Remark', 'Recorded By', 'Recorded At'
     ]);
     const masterSheet = getOrCreateSheet(ss, SHEET_PART_MASTER, [
       'Part', 'Description', 'Specification'
@@ -50,7 +50,7 @@ function doPost(e) {
 
     const ss = SpreadsheetApp.getActiveSpreadsheet();
     const reportSheet = getOrCreateSheet(ss, SHEET_REPORTS, [
-      'Date', 'Part', 'Description', 'QTY', 'Lot Number', 'Problem', 'Remark', 'Recorded By', 'Recorded At'
+      'Date', 'Part', 'Specification', 'Description', 'QTY', 'Lot Number', 'Problem', 'Remark', 'Recorded By', 'Recorded At'
     ]);
     const masterSheet = getOrCreateSheet(ss, SHEET_PART_MASTER, [
       'Part', 'Description', 'Specification'
@@ -81,6 +81,7 @@ function doPost(e) {
 
     const dateVal = data.date || '';
     const partVal = String(data.part || '').trim();
+    const specVal = String(data.specification || '').trim();
     const descVal = String(data.description || '').trim();
     const qtyVal = Number(data.qty) || 0;
     const lotVal = String(data.lotNumber || '').trim();
@@ -96,6 +97,7 @@ function doPost(e) {
     reportSheet.appendRow([
       dateVal,
       partVal,
+      specVal,
       descVal,
       qtyVal,
       lotVal,
@@ -105,9 +107,9 @@ function doPost(e) {
       recordedAt
     ]);
 
-    // Auto-save new Part -> Description into Part_Master for future auto-fill
-    if (partVal && descVal) {
-      upsertPartMaster(masterSheet, partVal, descVal);
+    // Auto-save new Part -> Description & Specification into Part_Master for future auto-fill
+    if (partVal && (descVal || specVal)) {
+      upsertPartMaster(masterSheet, partVal, descVal, specVal);
     }
     if (recordedByVal) {
       addRecorderName(recorderSheet, recordedByVal);
@@ -119,6 +121,7 @@ function doPost(e) {
       row: {
         date: dateVal,
         part: partVal,
+        specification: specVal,
         description: descVal,
         qty: qtyVal,
         lotNumber: lotVal,
@@ -147,19 +150,20 @@ function getOrCreateSheet(ss, name, headers) {
 function readReports(sheet) {
   const lastRow = sheet.getLastRow();
   if (lastRow <= 1) return [];
-  const values = sheet.getRange(2, 1, lastRow - 1, 9).getDisplayValues();
+  const values = sheet.getRange(2, 1, lastRow - 1, 10).getDisplayValues();
   return values
-    .filter(r => r[1] || r[4]) // has Part or Lot Number
+    .filter(r => r[1] || r[5]) // has Part or Lot Number
     .map(r => ({
       date: r[0],
       part: r[1],
-      description: r[2],
-      qty: Number(r[3]) || 0,
-      lotNumber: r[4],
-      problem: r[5],
-      remark: r[6],
-      recordedBy: r[7],
-      recordedAt: r[8]
+      specification: r[2],
+      description: r[3],
+      qty: Number(r[4]) || 0,
+      lotNumber: r[5],
+      problem: r[6],
+      remark: r[7],
+      recordedBy: r[8],
+      recordedAt: r[9]
     }))
     .reverse(); // newest first
 }
@@ -172,8 +176,9 @@ function readPartMaster(sheet) {
   values.forEach(r => {
     const part = String(r[0] || '').trim();
     const desc = String(r[1] || '').trim();
+    const spec = String(r[2] || '').trim();
     if (part) {
-      map[part] = desc;
+      map[part] = { d: desc, s: spec };
     }
   });
   return map;
@@ -183,13 +188,14 @@ function readPartSheet(ss) {
   const map = {};
   const partSheet = ss.getSheetByName(SHEET_PART);
   if (!partSheet || partSheet.getLastRow() <= 1) return map;
-  // Col A = *Code, Col B = *Name.English
-  const values = partSheet.getRange(2, 1, partSheet.getLastRow() - 1, 2).getDisplayValues();
+  // Col A (1) = *Code, Col B (2) = *Name.English, Col AE (31) = *Specification.English
+  const values = partSheet.getRange(2, 1, partSheet.getLastRow() - 1, 31).getDisplayValues();
   values.forEach(r => {
     const code = String(r[0] || '').trim();
     const name = String(r[1] || '').trim();
-    if (code && name && !map[code]) {
-      map[code] = name;
+    const spec = String(r[30] || '').trim();
+    if (code && (name || spec) && !map[code]) {
+      map[code] = { d: name, s: spec };
     }
   });
   return map;
@@ -223,7 +229,7 @@ function addRecorderName(sheet, name) {
   }
 }
 
-function upsertPartMaster(sheet, part, desc) {
+function upsertPartMaster(sheet, part, desc, spec) {
   const lastRow = sheet.getLastRow();
   if (lastRow > 1) {
     const parts = sheet.getRange(2, 1, lastRow - 1, 1).getDisplayValues();
@@ -233,7 +239,7 @@ function upsertPartMaster(sheet, part, desc) {
       }
     }
   }
-  sheet.appendRow([part, desc, '']);
+  sheet.appendRow([part, desc || '', spec || '']);
 }
 
 function bulkUpsertPartMaster(sheet, items) {
