@@ -621,6 +621,64 @@ body {
   flex-wrap: wrap;
 }
 
+/* In-App Photo Gallery */
+.gallery-modal-card {
+  max-width: 720px;
+}
+
+.gallery-meta {
+  background: var(--surface-alt);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 12px 14px;
+  font-size: 0.84rem;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-bottom: 14px;
+}
+
+.gallery-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: 12px;
+}
+
+.gallery-item {
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  overflow: hidden;
+  background: #fff;
+  display: flex;
+  flex-direction: column;
+}
+
+.gallery-item img {
+  width: 100%;
+  height: 190px;
+  object-fit: cover;
+  display: block;
+  background: #f4f4f5;
+}
+
+.gallery-item-foot {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 8px 10px;
+  font-size: 0.78rem;
+  font-weight: 600;
+  border-top: 1px solid var(--border);
+}
+
+.gallery-folder-card {
+  grid-column: 1 / -1;
+  text-align: center;
+  padding: 20px;
+  border: 1px dashed var(--border);
+  border-radius: 12px;
+}
+
 /* Scan Box */
 .scan-box {
   background: linear-gradient(180deg, #faf5ff 0%, #ffffff 100%);

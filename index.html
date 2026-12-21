@@ -8,12 +8,12 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Thai:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=15" />
+  <link rel="stylesheet" href="styles.css?v=16" />
   <!-- QR Code Camera Scanner -->
   <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js" defer></script>
   <!-- Excel (.xlsx) Export -->
   <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js" defer></script>
-  <script src="app.js?v=15" defer></script>
+  <script src="app.js?v=16" defer></script>
 </head>
 <body>
   <header class="topbar">
@@ -412,6 +412,21 @@
         📁 เปิดกล้องมือถือถ่าย (เลือกหลายรูป)
       </button>
       <input id="nativeMultiPhotoInput" type="file" accept="image/*" capture="environment" multiple class="hidden" />
+    </div>
+  </div>
+
+  <!-- In-App Photo Gallery Modal -->
+  <div id="photoGalleryModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="galleryTitle">
+    <div class="modal-backdrop" data-close-gallery></div>
+    <div class="modal-card gallery-modal-card">
+      <div class="modal-header">
+        <h3 id="galleryTitle">รูปหลักฐาน NG</h3>
+        <button type="button" class="btn btn-ghost btn-sm" data-close-gallery>✕ ปิด</button>
+      </div>
+      <div class="modal-body">
+        <div id="galleryMeta" class="gallery-meta"></div>
+        <div id="galleryGrid" class="gallery-grid"></div>
+      </div>
     </div>
   </div>
 

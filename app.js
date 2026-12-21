@@ -72,6 +72,9 @@
     modalPhotoCount: document.getElementById('modalPhotoCount'),
     nativeMultiPhotoBtn: document.getElementById('nativeMultiPhotoBtn'),
     nativeMultiPhotoInput: document.getElementById('nativeMultiPhotoInput'),
+    photoGalleryModal: document.getElementById('photoGalleryModal'),
+    galleryMeta: document.getElementById('galleryMeta'),
+    galleryGrid: document.getElementById('galleryGrid'),
     recordedBySelect: document.getElementById('recordedBySelect'),
     toggleAddRecorderBtn: document.getElementById('toggleAddRecorderBtn'),
     addRecorderRow: document.getElementById('addRecorderRow'),
@@ -790,6 +793,61 @@
       .replace(/"/g, '&quot;');
   }
 
+  function extractPhotoUrls(photoUrlStr) {
+    if (!photoUrlStr) return [];
+    return String(photoUrlStr)
+      .split(/[\s,]+/)
+      .map(s => s.trim())
+      .filter(s => s.startsWith('http'));
+  }
+
+  function toDriveThumbUrl(url) {
+    const m = String(url).match(/\/d\/([a-zA-Z0-9_-]+)/) || String(url).match(/[?&]id=([a-zA-Z0-9_-]+)/);
+    if (m && m[1]) {
+      return `https://drive.google.com/thumbnail?id=${m[1]}&sz=w1200`;
+    }
+    return url;
+  }
+
+  function openPhotoGallery(row) {
+    const urls = extractPhotoUrls(row.photoUrl);
+    els.galleryMeta.innerHTML = `
+      <div><strong>Part:</strong> <span class="input-mono">${escapeHtml(row.part || '-')}</span> ${row.specification ? `(${escapeHtml(row.specification)})` : ''}</div>
+      <div><strong>Description:</strong> ${escapeHtml(row.description || '-')}</div>
+      <div><strong>Date:</strong> ${escapeHtml(row.date || '-')} • <strong>QTY:</strong> ${(Number(row.qty) || 0).toLocaleString()} • <strong>Location:</strong> ${escapeHtml(row.location || '-')}</div>
+    `;
+
+    if (urls.length === 0) {
+      els.galleryGrid.innerHTML = '<p class="muted">ไม่มีรูปหลักฐาน</p>';
+    } else {
+      els.galleryGrid.innerHTML = urls.map((u, idx) => {
+        const isFolder = u.includes('/folders/');
+        if (isFolder) {
+          return `
+            <div class="gallery-folder-card">
+              <p class="muted">รูปถูกเก็บไว้ในโฟลเดอร์ Google Drive</p>
+              <a href="${escapeHtml(u)}" target="_blank" rel="noopener noreferrer" class="btn btn-primary btn-sm">เปิดโฟลเดอร์รูปใน Google Drive</a>
+            </div>
+          `;
+        }
+        const thumb = toDriveThumbUrl(u);
+        return `
+          <div class="gallery-item">
+            <a href="${escapeHtml(u)}" target="_blank" rel="noopener noreferrer" title="คลิกเพื่อดูรูปเต็มใน Google Drive">
+              <img src="${escapeHtml(thumb)}" alt="Evidence ${idx + 1}" loading="lazy" />
+            </a>
+            <div class="gallery-item-foot">
+              <span>รูปที่ ${idx + 1}</span>
+              <a href="${escapeHtml(u)}" target="_blank" rel="noopener noreferrer" class="btn btn-outline btn-xs">เปิดใน Drive</a>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    els.photoGalleryModal.classList.remove('hidden');
+  }
+
   function renderTable() {
     const rows = getFilteredReports();
 
@@ -829,8 +887,9 @@
       const typeTag = rowType === 'OUT' ? 'tag-out' : 'tag-in';
       const tagClass = r.problem === 'Scrap' ? 'tag-scrap' : r.problem === 'Rework' ? 'tag-rework' : '';
       const statusText = r.status || deriveStatus(rowType, r.problem);
-      const photoLink = r.photoUrl
-        ? `<a href="${escapeHtml(r.photoUrl)}" target="_blank" rel="noopener noreferrer" class="btn btn-outline btn-xs">ดูรูป</a>`
+      const urls = extractPhotoUrls(r.photoUrl);
+      const photoLink = urls.length > 0
+        ? `<button type="button" class="btn btn-outline btn-xs" data-view-photos="${idx}">📸 ดูรูป (${urls.length})</button>`
         : '-';
       const delay = Math.min(idx * 35, 350);
       return `
@@ -850,6 +909,13 @@
         </tr>
       `;
     }).join('');
+
+    els.reportTableBody.querySelectorAll('[data-view-photos]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const i = Number(btn.dataset.viewPhotos);
+        if (rows[i]) openPhotoGallery(rows[i]);
+      });
+    });
   }
 
   // ============================================================
@@ -1398,6 +1464,10 @@
   els.nativeMultiPhotoBtn.addEventListener('click', () => els.nativeMultiPhotoInput.click());
   els.nativeMultiPhotoInput.addEventListener('change', (e) => handleNativeMultiPhotos(e.target.files));
 
+  document.querySelectorAll('[data-close-gallery]').forEach(el => {
+    el.addEventListener('click', () => els.photoGalleryModal.classList.add('hidden'));
+  });
+
   // Initialize
   setMode('IN');
   renderRecordersDropdown(localStorage.getItem(STORAGE_KEYS.RECORDER_NAME) || 'นิตยา');
@@ -1411,7 +1481,7 @@
 
   async function loadStaticPartMaster() {
     try {
-      const res = await fetch('part-master.json?v=15');
+      const res = await fetch('part-master.json?v=16');
       if (!res.ok) return;
       const staticMap = await res.json();
       if (staticMap && typeof staticMap === 'object') {

@@ -264,11 +264,16 @@ function savePhotosToDrive(sheetName, dateVal, problemVal, locationVal, photosAr
     const fileName = safeDate + '_' + safeLoc + suffix + '.jpg';
     const blob = Utilities.newBlob(Utilities.base64Decode(dataPart), mime, fileName);
     const file = probFolder.createFile(blob);
+    try {
+      file.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
+    } catch (e) {
+      Logger.log('Share setting skipped: ' + e);
+    }
     urls.push(file.getUrl());
   });
 
-  // Return folder URL when multiple photos, or single file URL
-  return urls.length > 1 ? probFolder.getUrl() : (urls[0] || '');
+  // Return comma-separated file URLs so both Sheet and in-app gallery can view every photo
+  return urls.join(', ');
 }
 
 function readReports(sheet, defaultType) {
