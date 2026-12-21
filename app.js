@@ -69,6 +69,10 @@
     gasUrlInput: document.getElementById('gasUrlInput'),
     saveSettingsBtn: document.getElementById('saveSettingsBtn'),
     copyGasBtn: document.getElementById('copyGasBtn'),
+    importKingdeeBtn: document.getElementById('importKingdeeBtn'),
+    kingdeeFileInput: document.getElementById('kingdeeFileInput'),
+    kingdeeStatus: document.getElementById('kingdeeStatus'),
+    partMasterCountBadge: document.getElementById('partMasterCountBadge'),
     mobileNavBtns: document.querySelectorAll('.mobile-nav-btn'),
     mobileReportBadge: document.getElementById('mobileReportBadge'),
     panelViews: document.querySelectorAll('.panel-view')
@@ -311,6 +315,10 @@
       els.connectionBadge.className = 'status-pill status-local';
       els.connectionText.textContent = 'Local Mode (ยังไม่เชื่อม Sheet)';
     }
+    if (els.partMasterCountBadge) {
+      const count = Object.keys(state.partMaster).length;
+      els.partMasterCountBadge.textContent = `${count.toLocaleString()} รายการ`;
+    }
   }
 
   async function fetchFromGoogleSheet() {
@@ -329,6 +337,7 @@
         if (data.partMaster && typeof data.partMaster === 'object') {
           state.partMaster = { ...INITIAL_PART_MASTER, ...state.partMaster, ...data.partMaster };
           saveJson(STORAGE_KEYS.PART_MASTER, state.partMaster);
+          updateConnectionUI();
         }
         saveJson(STORAGE_KEYS.REPORTS, state.reports);
         renderTable();
@@ -653,10 +662,118 @@
   els.refreshBtn.addEventListener('click', fetchFromGoogleSheet);
   els.exportExcelBtn.addEventListener('click', exportToExcel);
 
+  // ============================================================
+  // Kingdee Excel / CSV Part Master Import
+  // ============================================================
+  function findColumnKey(keys, candidates) {
+    const lowerMap = keys.map(k => ({ orig: k, low: String(k).toLowerCase().trim() }));
+    for (const cand of candidates) {
+      const exact = lowerMap.find(k => k.low === cand);
+      if (exact) return exact.orig;
+    }
+    for (const cand of candidates) {
+      const partial = lowerMap.find(k => k.low.includes(cand));
+      if (partial) return partial.orig;
+    }
+    return null;
+  }
+
+  async function handleKingdeeImport(file) {
+    if (!file) return;
+    if (typeof XLSX === 'undefined') {
+      showToast('กำลังโหลดไลบรารีอ่าน Excel กรุณาลองใหม่อีกครั้ง', 'error');
+      return;
+    }
+
+    els.importKingdeeBtn.disabled = true;
+    els.importKingdeeBtn.textContent = 'กำลังอ่านไฟล์...';
+    els.kingdeeStatus.textContent = '';
+
+    try {
+      const buffer = await file.arrayBuffer();
+      const wb = XLSX.read(buffer, { type: 'array' });
+      const firstSheet = wb.Sheets[wb.SheetNames[0]];
+      const rows = XLSX.utils.sheet_to_json(firstSheet, { defval: '' });
+
+      if (!rows.length) {
+        throw new Error('ไม่พบข้อมูลในไฟล์');
+      }
+
+      const keys = Object.keys(rows[0]);
+      const partKey = findColumnKey(keys, [
+        'material code', 'material no', 'fnumber', 'part', 'item code', 'number', 'code', 'รหัสสินค้า', '物料编码', '物料代码'
+      ]) || keys[0];
+      const descKey = findColumnKey(keys, [
+        'material name', 'fname', 'description', 'item name', 'name', 'รายละเอียด', 'ชื่อสินค้า', '物料名称'
+      ]) || keys[1];
+      const specKey = findColumnKey(keys, [
+        'specification', 'spec', 'fmodel', 'model', '规格型号'
+      ]);
+
+      if (!partKey || !descKey) {
+        throw new Error('ไม่พบคอลัมน์รหัสสินค้าและชื่อสินค้า');
+      }
+
+      const items = [];
+      rows.forEach(r => {
+        const part = String(r[partKey] || '').trim();
+        const desc = String(r[descKey] || '').trim();
+        const spec = specKey ? String(r[specKey] || '').trim() : '';
+        if (part && desc) {
+          state.partMaster[part] = desc;
+          items.push({ part, description: desc, specification: spec });
+        }
+      });
+
+      if (!items.length) {
+        throw new Error('ไม่พบแถวที่มีรหัส Part และ Description');
+      }
+
+      saveJson(STORAGE_KEYS.PART_MASTER, state.partMaster);
+      updateConnectionUI();
+
+      let sheetMsg = 'บันทึกในเครื่องเรียบร้อยแล้ว';
+      if (state.gasUrl) {
+        els.importKingdeeBtn.textContent = 'กำลังอัปโหลดขึ้น Sheet...';
+        try {
+          const res = await fetch(state.gasUrl, {
+            method: 'POST',
+            headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+            body: JSON.stringify({ action: 'importPartMaster', items })
+          });
+          const data = await res.json();
+          if (data.status === 'ok') {
+            sheetMsg = `ซิงค์ขึ้น Google Sheet แล้ว (เพิ่มใหม่ ${data.added || 0} รายการ)`;
+          }
+        } catch {
+          sheetMsg = 'บันทึกในเครื่องแล้ว (หากต้องการซิงค์ขึ้น Sheet ให้อัปเดต Code.gs เวอร์ชั่นล่าสุด)';
+        }
+      }
+
+      els.kingdeeStatus.textContent = `อ่านไฟล์สำเร็จ ${items.length.toLocaleString()} รายการ (${partKey} → ${descKey}) • ${sheetMsg}`;
+      showToast(`นำเข้า Part Master จาก Kingdee สำเร็จ ${items.length.toLocaleString()} รายการ`, 'success');
+    } catch (err) {
+      console.error('Kingdee import error:', err);
+      els.kingdeeStatus.textContent = 'เกิดข้อผิดพลาด: ' + err.message;
+      showToast('นำเข้าไฟล์ไม่สำเร็จ: ' + err.message, 'error');
+    } finally {
+      els.kingdeeFileInput.value = '';
+      els.importKingdeeBtn.disabled = false;
+      els.importKingdeeBtn.textContent = '📂 เลือกไฟล์ Kingdee (.xlsx / .csv)';
+    }
+  }
+
   // Settings Modal
   els.openSettingsBtn.addEventListener('click', () => {
     els.gasUrlInput.value = state.gasUrl;
+    updateConnectionUI();
     els.settingsModal.classList.remove('hidden');
+  });
+
+  els.importKingdeeBtn.addEventListener('click', () => els.kingdeeFileInput.click());
+  els.kingdeeFileInput.addEventListener('change', (e) => {
+    const file = e.target.files && e.target.files[0];
+    if (file) handleKingdeeImport(file);
   });
 
   document.querySelectorAll('[data-close-modal]').forEach(el => {

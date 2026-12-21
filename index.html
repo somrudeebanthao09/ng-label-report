@@ -8,12 +8,12 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Thai:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=6" />
+  <link rel="stylesheet" href="styles.css?v=7" />
   <!-- QR Code Camera Scanner -->
   <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js" defer></script>
   <!-- Excel (.xlsx) Export -->
   <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js" defer></script>
-  <script src="app.js?v=6" defer></script>
+  <script src="app.js?v=7" defer></script>
 </head>
 <body>
   <header class="topbar">
@@ -348,6 +348,25 @@
             class="input input-mono"
             placeholder="https://script.google.com/macros/s/.../exec"
           />
+        </div>
+
+        <hr class="divider" />
+
+        <div class="kingdee-import-box">
+          <div class="kingdee-header">
+            <div>
+              <strong>นำเข้าข้อมูลสินค้าจากไฟล์ Kingdee (.xlsx / .csv)</strong>
+              <p class="muted">อัปโหลดไฟล์ที่ดาวน์โหลดจาก Kingdee เพื่อดึง Description อัตโนมัติเวลาสแกน</p>
+            </div>
+            <span id="partMasterCountBadge" class="badge-auto">0 รายการ</span>
+          </div>
+          <div class="kingdee-actions">
+            <button id="importKingdeeBtn" type="button" class="btn btn-primary btn-sm">
+              📂 เลือกไฟล์ Kingdee (.xlsx / .csv)
+            </button>
+            <input id="kingdeeFileInput" type="file" accept=".xlsx,.xls,.csv" class="hidden" />
+          </div>
+          <p id="kingdeeStatus" class="camera-note"></p>
         </div>
       </div>
       <div class="modal-footer">

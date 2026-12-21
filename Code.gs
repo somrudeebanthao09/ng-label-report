@@ -49,6 +49,15 @@ function doPost(e) {
       'Part', 'Description', 'Specification'
     ]);
 
+    if (data.action === 'importPartMaster' && Array.isArray(data.items)) {
+      const added = bulkUpsertPartMaster(masterSheet, data.items);
+      return jsonResponse({
+        status: 'ok',
+        added: added,
+        message: 'Imported Part Master successfully'
+      });
+    }
+
     const dateVal = data.date || '';
     const partVal = String(data.part || '').trim();
     const descVal = String(data.description || '').trim();
@@ -157,6 +166,34 @@ function upsertPartMaster(sheet, part, desc) {
     }
   }
   sheet.appendRow([part, desc, '']);
+}
+
+function bulkUpsertPartMaster(sheet, items) {
+  const existing = {};
+  const lastRow = sheet.getLastRow();
+  if (lastRow > 1) {
+    const parts = sheet.getRange(2, 1, lastRow - 1, 1).getDisplayValues();
+    parts.forEach(r => {
+      const p = String(r[0] || '').trim();
+      if (p) existing[p] = true;
+    });
+  }
+
+  const rowsToAdd = [];
+  items.forEach(item => {
+    const part = String(item.part || '').trim();
+    const desc = String(item.description || '').trim();
+    const spec = String(item.specification || '').trim();
+    if (part && desc && !existing[part]) {
+      existing[part] = true;
+      rowsToAdd.push([part, desc, spec]);
+    }
+  });
+
+  if (rowsToAdd.length > 0) {
+    sheet.getRange(lastRow + 1, 1, rowsToAdd.length, 3).setValues(rowsToAdd);
+  }
+  return rowsToAdd.length;
 }
 
 function jsonResponse(obj) {
