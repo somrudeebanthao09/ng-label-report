@@ -8,12 +8,12 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Thai:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=5" />
+  <link rel="stylesheet" href="styles.css?v=6" />
   <!-- QR Code Camera Scanner -->
   <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js" defer></script>
   <!-- Excel (.xlsx) Export -->
   <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js" defer></script>
-  <script src="app.js?v=5" defer></script>
+  <script src="app.js?v=6" defer></script>
 </head>
 <body>
   <header class="topbar">
@@ -61,29 +61,24 @@
       </div>
 
       <div class="scan-box">
-        <button id="photoScanBtn" type="button" class="btn btn-primary btn-scan-hero">
-          📷 กดเพื่อสแกน Label ด้วยกล้อง
+        <button id="toggleCameraBtn" type="button" class="btn btn-primary btn-scan-hero">
+          📷 เปิดกล้องสแกน Label (Popup)
         </button>
-        <input
-          id="cameraPhotoInput"
-          type="file"
-          accept="image/*"
-          capture="environment"
-          class="hidden"
-        />
 
         <div class="camera-controls">
-          <button id="toggleCameraBtn" type="button" class="btn btn-outline btn-sm">
-            เปิดกล้องสแกนแบบ Live
+          <button id="photoScanBtn" type="button" class="btn btn-outline btn-sm">
+            ถ่ายภาพสแกน (กล้องมือถือ)
           </button>
+          <input
+            id="cameraPhotoInput"
+            type="file"
+            accept="image/*"
+            capture="environment"
+            class="hidden"
+          />
           <span id="scanFeedback" class="scan-feedback" aria-live="polite"></span>
         </div>
-        <p class="camera-note">เด้งเข้ากล้องมือถือทันที และไม่บันทึกรูปลงโทรศัพท์</p>
-
-        <div id="qrReaderWrapper" class="qr-reader-wrapper hidden">
-          <div id="qrReader"></div>
-          <div class="scan-laser" aria-hidden="true"></div>
-        </div>
+        <p class="camera-note">เด้งเป็น Popup กล้องสแกนเต็มจอ และไม่บันทึกรูปลงโทรศัพท์</p>
         <div id="qrFileDecoder" class="hidden"></div>
 
         <div class="manual-scan-wrap">
@@ -286,6 +281,31 @@
       <span id="mobileReportBadge" class="nav-badge">0</span>
     </button>
   </nav>
+
+  <!-- Full-Screen Camera Scanner Popup Modal -->
+  <div id="scannerModal" class="scanner-modal hidden" role="dialog" aria-modal="true" aria-labelledby="scannerTitle">
+    <div class="scanner-modal-header">
+      <div class="scanner-title-wrap">
+        <span class="scanner-dot"></span>
+        <h3 id="scannerTitle">สแกน QR Code บน Label</h3>
+      </div>
+      <button id="closeScannerBtn" type="button" class="btn btn-scanner-close">✕ ปิดกล้อง</button>
+    </div>
+
+    <div class="scanner-viewport">
+      <div id="qrReaderWrapper" class="qr-reader-wrapper">
+        <div id="qrReader"></div>
+        <div class="scan-laser" aria-hidden="true"></div>
+      </div>
+    </div>
+
+    <div class="scanner-modal-footer">
+      <p class="scanner-hint">เล็งกล้องไปที่ QR Code บน Label ระบบจะสแกนและปิดให้อัตโนมัติ</p>
+      <button id="modalPhotoScanBtn" type="button" class="btn btn-outline btn-sm">
+        📸 ใช้กล้องมือถือถ่ายภาพสแกน
+      </button>
+    </div>
+  </div>
 
   <!-- Toast Notification -->
   <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>

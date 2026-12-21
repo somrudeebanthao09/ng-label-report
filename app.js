@@ -28,7 +28,10 @@
     scanInput: document.getElementById('scanInput'),
     parseScanBtn: document.getElementById('parseScanBtn'),
     toggleCameraBtn: document.getElementById('toggleCameraBtn'),
+    closeScannerBtn: document.getElementById('closeScannerBtn'),
+    scannerModal: document.getElementById('scannerModal'),
     photoScanBtn: document.getElementById('photoScanBtn'),
+    modalPhotoScanBtn: document.getElementById('modalPhotoScanBtn'),
     cameraPhotoInput: document.getElementById('cameraPhotoInput'),
     qrReaderWrapper: document.getElementById('qrReaderWrapper'),
     scanFeedback: document.getElementById('scanFeedback'),
@@ -217,8 +220,9 @@
       return;
     }
 
-    els.qrReaderWrapper.classList.remove('hidden');
-    els.toggleCameraBtn.textContent = 'ปิดกล้อง';
+    els.scannerModal.classList.remove('hidden');
+    document.body.style.overflow = 'hidden';
+    els.toggleCameraBtn.textContent = 'กำลังเปิดกล้อง...';
     state.qrScanner = new Html5Qrcode('qrReader');
 
     try {
@@ -291,8 +295,9 @@
     }
     state.cameraActive = false;
     state.qrScanner = null;
-    els.qrReaderWrapper.classList.add('hidden');
-    els.toggleCameraBtn.textContent = 'เปิดกล้องสแกนแบบ Live';
+    els.scannerModal.classList.add('hidden');
+    document.body.style.overflow = '';
+    els.toggleCameraBtn.textContent = '📷 เปิดกล้องสแกน Label (Popup)';
   }
 
   // ============================================================
@@ -529,7 +534,12 @@
   });
 
   els.toggleCameraBtn.addEventListener('click', toggleCamera);
+  els.closeScannerBtn.addEventListener('click', stopCamera);
   els.photoScanBtn.addEventListener('click', () => els.cameraPhotoInput.click());
+  els.modalPhotoScanBtn.addEventListener('click', async () => {
+    await stopCamera();
+    els.cameraPhotoInput.click();
+  });
   els.cameraPhotoInput.addEventListener('change', (e) => {
     const file = e.target.files && e.target.files[0];
     if (file) {
@@ -687,7 +697,7 @@
         panel.classList.toggle('active-panel', panel.id === targetId);
       });
       if (targetId === 'panelScan' && wasActive) {
-        els.cameraPhotoInput.click();
+        toggleCamera();
       } else {
         window.scrollTo({ top: 0, behavior: 'smooth' });
       }
