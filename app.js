@@ -41,9 +41,12 @@
     dateInput: document.getElementById('dateInput'),
     todayBtn: document.getElementById('todayBtn'),
     partInput: document.getElementById('partInput'),
+    partSuggestList: document.getElementById('partSuggestList'),
     specInput: document.getElementById('specInput'),
+    specSuggestList: document.getElementById('specSuggestList'),
     specAutoBadge: document.getElementById('specAutoBadge'),
     descInput: document.getElementById('descInput'),
+    descSuggestList: document.getElementById('descSuggestList'),
     descAutoBadge: document.getElementById('descAutoBadge'),
     qtyInput: document.getElementById('qtyInput'),
     labelQtyHint: document.getElementById('labelQtyHint'),
@@ -645,6 +648,98 @@
     els.dateInput.value = localDate;
   });
 
+  // ============================================================
+  // Smart Autocomplete Search (Part / Specification / Description)
+  // ============================================================
+  function searchPartMaster(query, limit = 25) {
+    const q = String(query || '').trim().toLowerCase();
+    if (!q) return [];
+    const results = [];
+    for (const [code, entry] of Object.entries(state.partMaster)) {
+      const desc = typeof entry === 'string' ? entry : String(entry.d || entry.description || '');
+      const spec = typeof entry === 'string' ? '' : String(entry.s || entry.specification || '');
+      const cLow = code.toLowerCase();
+      const sLow = spec.toLowerCase();
+      const dLow = desc.toLowerCase();
+      if (cLow.includes(q) || sLow.includes(q) || dLow.includes(q)) {
+        // Prioritize exact prefix match on code or spec
+        const score = (cLow.startsWith(q) || sLow.startsWith(q)) ? 0 : 1;
+        results.push({ code, spec, desc, score });
+      }
+    }
+    results.sort((a, b) => a.score - b.score || a.code.localeCompare(b.code));
+    return results.slice(0, limit);
+  }
+
+  function hideAllSuggestLists() {
+    [els.partSuggestList, els.specSuggestList, els.descSuggestList].forEach(el => {
+      if (el) el.classList.add('hidden');
+    });
+  }
+
+  function selectSuggestion(item) {
+    els.partInput.value = item.code;
+    els.specInput.value = item.spec || '';
+    els.descInput.value = item.desc || '';
+    els.specAutoBadge.classList.toggle('hidden', !item.spec);
+    els.descAutoBadge.classList.toggle('hidden', !item.desc);
+    hideAllSuggestLists();
+  }
+
+  function attachAutocomplete(inputEl, listEl) {
+    if (!inputEl || !listEl) return;
+
+    const renderList = () => {
+      const q = inputEl.value.trim();
+      if (q.length < 1) {
+        listEl.classList.add('hidden');
+        return;
+      }
+      const matches = searchPartMaster(q, 25);
+      if (matches.length === 0) {
+        listEl.classList.add('hidden');
+        return;
+      }
+      listEl.innerHTML = matches.map((m, i) => `
+        <button type="button" class="suggest-item" data-idx="${i}">
+          <div class="suggest-top">
+            <span class="suggest-code">${escapeHtml(m.code)}</span>
+            ${m.spec ? `<span class="suggest-spec">${escapeHtml(m.spec)}</span>` : ''}
+          </div>
+          ${m.desc ? `<div class="suggest-desc">${escapeHtml(m.desc)}</div>` : ''}
+        </button>
+      `).join('');
+
+      listEl.querySelectorAll('.suggest-item').forEach((btn, idx) => {
+        btn.addEventListener('mousedown', (e) => {
+          e.preventDefault();
+          selectSuggestion(matches[idx]);
+        });
+        btn.addEventListener('click', () => {
+          selectSuggestion(matches[idx]);
+        });
+      });
+
+      hideAllSuggestLists();
+      listEl.classList.remove('hidden');
+    };
+
+    inputEl.addEventListener('input', renderList);
+    inputEl.addEventListener('focus', () => {
+      if (inputEl.value.trim().length >= 2) renderList();
+    });
+  }
+
+  attachAutocomplete(els.partInput, els.partSuggestList);
+  attachAutocomplete(els.specInput, els.specSuggestList);
+  attachAutocomplete(els.descInput, els.descSuggestList);
+
+  document.addEventListener('click', (e) => {
+    if (!e.target.closest('.autocomplete-wrap')) {
+      hideAllSuggestLists();
+    }
+  });
+
   els.partInput.addEventListener('input', () => {
     const part = els.partInput.value.trim();
     if (part) {
@@ -986,7 +1081,7 @@
 
   async function loadStaticPartMaster() {
     try {
-      const res = await fetch('part-master.json?v=12');
+      const res = await fetch('part-master.json?v=13');
       if (!res.ok) return;
       const staticMap = await res.json();
       if (staticMap && typeof staticMap === 'object') {
