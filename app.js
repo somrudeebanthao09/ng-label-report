@@ -28,6 +28,8 @@
     scanInput: document.getElementById('scanInput'),
     parseScanBtn: document.getElementById('parseScanBtn'),
     toggleCameraBtn: document.getElementById('toggleCameraBtn'),
+    photoScanBtn: document.getElementById('photoScanBtn'),
+    cameraPhotoInput: document.getElementById('cameraPhotoInput'),
     qrReaderWrapper: document.getElementById('qrReaderWrapper'),
     scanFeedback: document.getElementById('scanFeedback'),
 
@@ -222,7 +224,16 @@
     try {
       await state.qrScanner.start(
         { facingMode: 'environment' },
-        { fps: 10, qrbox: { width: 240, height: 240 } },
+        {
+          fps: 15,
+          qrbox: { width: 240, height: 240 },
+          aspectRatio: 1.0,
+          videoConstraints: {
+            facingMode: 'environment',
+            width: { ideal: 1280 },
+            height: { ideal: 720 }
+          }
+        },
         (decodedText) => {
           els.scanInput.value = decodedText;
           applyParsedLabel(decodedText);
@@ -235,8 +246,37 @@
       state.cameraActive = true;
     } catch (err) {
       console.error('Camera start error:', err);
-      showToast('ไม่สามารถเปิดกล้องได้ (ตรวจสอบสิทธิ์กล้องหรือใช้ HTTPS)', 'error');
+      showToast('เปิดกล้อง Live ไม่ได้ ลองกดปุ่ม "ถ่ายรูปสแกน (กล้องมือถือ)" แทนได้ครับ', 'error');
       await stopCamera();
+    }
+  }
+
+  async function handlePhotoScan(file) {
+    if (!file) return;
+    if (typeof Html5Qrcode === 'undefined') {
+      showToast('กำลังโหลดตัวสแกน QR กรุณาลองใหม่อีกครั้ง', 'error');
+      return;
+    }
+
+    els.photoScanBtn.disabled = true;
+    els.photoScanBtn.textContent = 'กำลังอ่าน QR...';
+    const fileScanner = new Html5Qrcode('qrFileDecoder');
+    try {
+      const decodedText = await fileScanner.scanFile(file, false);
+      els.scanInput.value = decodedText;
+      applyParsedLabel(decodedText);
+    } catch (err) {
+      console.error('Photo QR decode error:', err);
+      showToast('ไม่พบ QR Code ในภาพ ลองถ่ายให้ชัดและเห็นกรอบ QR ครบทั้ง 4 มุม', 'error');
+    } finally {
+      try {
+        fileScanner.clear();
+      } catch {
+        // ignore
+      }
+      els.cameraPhotoInput.value = '';
+      els.photoScanBtn.disabled = false;
+      els.photoScanBtn.textContent = 'ถ่ายรูปสแกน (กล้องมือถือ)';
     }
   }
 
@@ -252,7 +292,7 @@
     state.cameraActive = false;
     state.qrScanner = null;
     els.qrReaderWrapper.classList.add('hidden');
-    els.toggleCameraBtn.textContent = 'เปิดกล้องสแกน QR';
+    els.toggleCameraBtn.textContent = 'เปิดกล้องสแกน (Live)';
   }
 
   // ============================================================
@@ -489,6 +529,13 @@
   });
 
   els.toggleCameraBtn.addEventListener('click', toggleCamera);
+  els.photoScanBtn.addEventListener('click', () => els.cameraPhotoInput.click());
+  els.cameraPhotoInput.addEventListener('change', (e) => {
+    const file = e.target.files && e.target.files[0];
+    if (file) {
+      handlePhotoScan(file);
+    }
+  });
 
   els.todayBtn.addEventListener('click', () => {
     const now = new Date();

@@ -8,12 +8,12 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Thai:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=3" />
+  <link rel="stylesheet" href="styles.css?v=4" />
   <!-- QR Code Camera Scanner -->
   <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js" defer></script>
   <!-- Excel (.xlsx) Export -->
   <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js" defer></script>
-  <script src="app.js?v=3" defer></script>
+  <script src="app.js?v=4" defer></script>
 </head>
 <body>
   <header class="topbar">
@@ -77,14 +77,27 @@
 
         <div class="camera-controls">
           <button id="toggleCameraBtn" type="button" class="btn btn-outline">
-            เปิดกล้องสแกน QR
+            เปิดกล้องสแกน (Live)
           </button>
+          <button id="photoScanBtn" type="button" class="btn btn-primary btn-sm">
+            ถ่ายรูปสแกน (กล้องมือถือ)
+          </button>
+          <input
+            id="cameraPhotoInput"
+            type="file"
+            accept="image/*"
+            capture="environment"
+            class="hidden"
+          />
           <span id="scanFeedback" class="scan-feedback" aria-live="polite"></span>
         </div>
+        <p class="camera-note">สแกนจากกล้องโดยตรง ไม่บันทึกรูปลงโทรศัพท์</p>
 
         <div id="qrReaderWrapper" class="qr-reader-wrapper hidden">
           <div id="qrReader"></div>
+          <div class="scan-laser" aria-hidden="true"></div>
         </div>
+        <div id="qrFileDecoder" class="hidden"></div>
       </div>
 
       <hr class="divider" />

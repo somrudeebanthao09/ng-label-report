@@ -476,13 +476,37 @@ body {
   color: var(--success);
 }
 
+.camera-note {
+  margin: 6px 0 0;
+  font-size: 0.74rem;
+  color: var(--text-muted);
+}
+
 .qr-reader-wrapper {
+  position: relative;
   margin-top: 12px;
   border-radius: 12px;
   overflow: hidden;
-  border: 1px solid var(--border);
+  border: 2px solid var(--primary);
   background: #000;
   animation: fadeSlideUp 0.25s ease-out;
+}
+
+@keyframes laserSweep {
+  0% { top: 12%; }
+  50% { top: 86%; }
+  100% { top: 12%; }
+}
+
+.scan-laser {
+  position: absolute;
+  left: 10%;
+  right: 10%;
+  height: 2px;
+  background: linear-gradient(90deg, transparent, #00ff88, #00d2ff, transparent);
+  box-shadow: 0 0 12px #00ff88;
+  pointer-events: none;
+  animation: laserSweep 2.2s ease-in-out infinite;
 }
 
 #qrReader {
