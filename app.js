@@ -960,7 +960,7 @@
 
   async function loadStaticPartMaster() {
     try {
-      const res = await fetch('part-master.json?v=10');
+      const res = await fetch('part-master.json?v=11');
       if (!res.ok) return;
       const staticMap = await res.json();
       if (staticMap && typeof staticMap === 'object') {
