@@ -1,0 +1,614 @@
+(() => {
+  'use strict';
+
+  // ============================================================
+  // Configuration & Storage Keys
+  // หาก Deploy Google Apps Script แล้ว สามารถนำ URL มาใส่ใน DEFAULT_GAS_URL ได้เลย
+  // หรือใส่ผ่านปุ่ม "ตั้งค่าเชื่อม Sheet" บนหน้าเว็บ (จะบันทึกลง localStorage)
+  // ============================================================
+  const DEFAULT_GAS_URL = 'https://script.google.com/macros/s/AKfycbysAVWUU1gyyvTz98TQRu-L4Kice7ocDlHbk5ugRmlkG-NISh3N6c8of615dAyMns-pEg/exec';
+  const STORAGE_KEYS = {
+    GAS_URL: 'ng_report_gas_url',
+    REPORTS: 'ng_report_local_records',
+    PART_MASTER: 'ng_report_part_master'
+  };
+
+  // Seed Part Master from user's label sample
+  const INITIAL_PART_MASTER = {
+    '6001ZZ00134': 'Terminal Lug&Screw 25A Assy'
+  };
+
+  // DOM Elements
+  const els = {
+    connectionBadge: document.getElementById('connectionBadge'),
+    connectionText: document.getElementById('connectionText'),
+    openSettingsBtn: document.getElementById('openSettingsBtn'),
+    demoScanBtn: document.getElementById('demoScanBtn'),
+    scanInput: document.getElementById('scanInput'),
+    parseScanBtn: document.getElementById('parseScanBtn'),
+    toggleCameraBtn: document.getElementById('toggleCameraBtn'),
+    qrReaderWrapper: document.getElementById('qrReaderWrapper'),
+    scanFeedback: document.getElementById('scanFeedback'),
+
+    ngForm: document.getElementById('ngForm'),
+    dateInput: document.getElementById('dateInput'),
+    todayBtn: document.getElementById('todayBtn'),
+    partInput: document.getElementById('partInput'),
+    descInput: document.getElementById('descInput'),
+    descAutoBadge: document.getElementById('descAutoBadge'),
+    qtyInput: document.getElementById('qtyInput'),
+    labelQtyHint: document.getElementById('labelQtyHint'),
+    lotInput: document.getElementById('lotInput'),
+    remarkInput: document.getElementById('remarkInput'),
+    submitBtn: document.getElementById('submitBtn'),
+    resetFormBtn: document.getElementById('resetFormBtn'),
+
+    refreshBtn: document.getElementById('refreshBtn'),
+    exportExcelBtn: document.getElementById('exportExcelBtn'),
+    kpiTotalCount: document.getElementById('kpiTotalCount'),
+    kpiTotalQty: document.getElementById('kpiTotalQty'),
+    kpiRework: document.getElementById('kpiRework'),
+    kpiScrap: document.getElementById('kpiScrap'),
+
+    filterDateFrom: document.getElementById('filterDateFrom'),
+    filterDateTo: document.getElementById('filterDateTo'),
+    filterProblem: document.getElementById('filterProblem'),
+    filterSearch: document.getElementById('filterSearch'),
+    clearFiltersBtn: document.getElementById('clearFiltersBtn'),
+    reportTableBody: document.getElementById('reportTableBody'),
+
+    toast: document.getElementById('toast'),
+    settingsModal: document.getElementById('settingsModal'),
+    gasUrlInput: document.getElementById('gasUrlInput'),
+    saveSettingsBtn: document.getElementById('saveSettingsBtn'),
+    copyGasBtn: document.getElementById('copyGasBtn')
+  };
+
+  let state = {
+    gasUrl: localStorage.getItem(STORAGE_KEYS.GAS_URL) || DEFAULT_GAS_URL,
+    reports: loadJson(STORAGE_KEYS.REPORTS, []),
+    partMaster: { ...INITIAL_PART_MASTER, ...loadJson(STORAGE_KEYS.PART_MASTER, {}) },
+    qrScanner: null,
+    cameraActive: false
+  };
+
+  function loadJson(key, fallback) {
+    try {
+      const raw = localStorage.getItem(key);
+      return raw ? JSON.parse(raw) : fallback;
+    } catch {
+      return fallback;
+    }
+  }
+
+  function saveJson(key, value) {
+    try {
+      localStorage.setItem(key, JSON.stringify(value));
+    } catch (e) {
+      console.warn('localStorage save failed:', e);
+    }
+  }
+
+  let toastTimer = null;
+  function showToast(msg, type = 'info') {
+    els.toast.textContent = msg;
+    els.toast.className = `toast ${type === 'error' ? 'toast-error' : type === 'success' ? 'toast-success' : ''}`;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => {
+      els.toast.classList.add('hidden');
+    }, 3500);
+  }
+
+  // ============================================================
+  // QR / Label Parser
+  // Supports:
+  //   1) 6001ZZ00134*2026122101*11200*0001  (Part*Lot*Qty*Seq)
+  //   2) Pipe / Semicolon / Comma separated: Part|Lot|Qty
+  //   3) JSON string with part / lotNumber / qty / description
+  // ============================================================
+  function parseLabelCode(rawText) {
+    const text = String(rawText || '').trim();
+    if (!text) return null;
+
+    if (text.startsWith('{')) {
+      try {
+        const obj = JSON.parse(text);
+        return {
+          part: String(obj.part || obj.materialCode || '').trim(),
+          lotNumber: String(obj.lotNumber || obj.lot || '').trim(),
+          qty: Number(obj.qty || obj.quantity || 0) || '',
+          description: String(obj.description || obj.materialName || '').trim()
+        };
+      } catch {
+        // fall through
+      }
+    }
+
+    const delimiter = text.includes('*') ? '*' : text.includes('|') ? '|' : text.includes(';') ? ';' : null;
+    if (delimiter) {
+      const parts = text.split(delimiter).map(s => s.trim());
+      if (parts.length >= 2) {
+        const part = parts[0] || '';
+        const lotNumber = parts[1] || '';
+        const qtyNum = parts[2] ? Number(parts[2].replace(/[^\d.]/g, '')) : '';
+        return {
+          part,
+          lotNumber,
+          qty: Number.isFinite(qtyNum) && qtyNum > 0 ? qtyNum : '',
+          description: parts[4] || ''
+        };
+      }
+    }
+
+    // Fallback: single token treated as Part code
+    return {
+      part: text,
+      lotNumber: '',
+      qty: '',
+      description: ''
+    };
+  }
+
+  function applyParsedLabel(rawText) {
+    const parsed = parseLabelCode(rawText);
+    if (!parsed || !parsed.part) {
+      showToast('ไม่พบข้อมูลที่สามารถอ่านได้จาก Label', 'error');
+      return;
+    }
+
+    els.partInput.value = parsed.part;
+    if (parsed.lotNumber) {
+      els.lotInput.value = parsed.lotNumber;
+    }
+
+    // Lookup description from Part Master
+    const knownDesc = parsed.description || state.partMaster[parsed.part] || '';
+    if (knownDesc) {
+      els.descInput.value = knownDesc;
+      els.descAutoBadge.classList.remove('hidden');
+    } else {
+      els.descAutoBadge.classList.add('hidden');
+    }
+
+    if (parsed.qty) {
+      els.qtyInput.value = parsed.qty;
+      els.labelQtyHint.textContent = `(บน Label: ${parsed.qty.toLocaleString()})`;
+      els.labelQtyHint.classList.remove('hidden');
+    } else {
+      els.labelQtyHint.classList.add('hidden');
+    }
+
+    els.scanFeedback.textContent = `สแกนสำเร็จ: ${parsed.part}${parsed.lotNumber ? ' / Lot ' + parsed.lotNumber : ''}`;
+    showToast(`ดึงข้อมูล Label สำเร็จ: ${parsed.part}`, 'success');
+
+    // Focus QTY or Date so user can adjust NG QTY / Date quickly
+    if (!els.dateInput.value) {
+      els.dateInput.focus();
+    } else {
+      els.qtyInput.focus();
+      els.qtyInput.select();
+    }
+  }
+
+  // ============================================================
+  // Camera QR Scanner (html5-qrcode)
+  // ============================================================
+  async function toggleCamera() {
+    if (typeof Html5Qrcode === 'undefined') {
+      showToast('กำลังโหลดตัวสแกนกล้อง กรุณาลองใหม่อีกครั้ง', 'error');
+      return;
+    }
+
+    if (state.cameraActive && state.qrScanner) {
+      await stopCamera();
+      return;
+    }
+
+    els.qrReaderWrapper.classList.remove('hidden');
+    els.toggleCameraBtn.textContent = 'ปิดกล้อง';
+    state.qrScanner = new Html5Qrcode('qrReader');
+
+    try {
+      await state.qrScanner.start(
+        { facingMode: 'environment' },
+        { fps: 10, qrbox: { width: 240, height: 240 } },
+        (decodedText) => {
+          els.scanInput.value = decodedText;
+          applyParsedLabel(decodedText);
+          stopCamera();
+        },
+        () => {
+          // ignore per-frame scan misses
+        }
+      );
+      state.cameraActive = true;
+    } catch (err) {
+      console.error('Camera start error:', err);
+      showToast('ไม่สามารถเปิดกล้องได้ (ตรวจสอบสิทธิ์กล้องหรือใช้ HTTPS)', 'error');
+      await stopCamera();
+    }
+  }
+
+  async function stopCamera() {
+    if (state.qrScanner && state.cameraActive) {
+      try {
+        await state.qrScanner.stop();
+        state.qrScanner.clear();
+      } catch {
+        // ignore
+      }
+    }
+    state.cameraActive = false;
+    state.qrScanner = null;
+    els.qrReaderWrapper.classList.add('hidden');
+    els.toggleCameraBtn.textContent = 'เปิดกล้องสแกน QR';
+  }
+
+  // ============================================================
+  // Google Apps Script Sync
+  // ============================================================
+  function updateConnectionUI() {
+    if (state.gasUrl) {
+      els.connectionBadge.className = 'status-pill status-connected';
+      els.connectionText.textContent = 'เชื่อมต่อ Google Sheet แล้ว';
+    } else {
+      els.connectionBadge.className = 'status-pill status-local';
+      els.connectionText.textContent = 'Local Mode (ยังไม่เชื่อม Sheet)';
+    }
+  }
+
+  async function fetchFromGoogleSheet() {
+    if (!state.gasUrl) {
+      renderTable();
+      return;
+    }
+
+    els.refreshBtn.disabled = true;
+    els.refreshBtn.textContent = 'กำลังโหลด...';
+    try {
+      const res = await fetch(state.gasUrl, { method: 'GET' });
+      const data = await res.json();
+      if (data.status === 'ok') {
+        state.reports = Array.isArray(data.reports) ? data.reports : [];
+        if (data.partMaster && typeof data.partMaster === 'object') {
+          state.partMaster = { ...INITIAL_PART_MASTER, ...state.partMaster, ...data.partMaster };
+          saveJson(STORAGE_KEYS.PART_MASTER, state.partMaster);
+        }
+        saveJson(STORAGE_KEYS.REPORTS, state.reports);
+        renderTable();
+        showToast('ซิงค์ข้อมูลจาก Google Sheet เรียบร้อย', 'success');
+      } else {
+        throw new Error(data.message || 'Unknown error');
+      }
+    } catch (err) {
+      console.error('Fetch error:', err);
+      showToast('โหลดข้อมูลจาก Google Sheet ไม่สำเร็จ (แสดงข้อมูลล่าสุดในเครื่อง)', 'error');
+      renderTable();
+    } finally {
+      els.refreshBtn.disabled = false;
+      els.refreshBtn.textContent = 'รีเฟรชข้อมูล';
+    }
+  }
+
+  async function submitToGoogleSheet(payload) {
+    // Save Part Master locally
+    if (payload.part && payload.description) {
+      state.partMaster[payload.part] = payload.description;
+      saveJson(STORAGE_KEYS.PART_MASTER, state.partMaster);
+    }
+
+    if (!state.gasUrl) {
+      state.reports.unshift({ ...payload, recordedAt: new Date().toISOString() });
+      saveJson(STORAGE_KEYS.REPORTS, state.reports);
+      renderTable();
+      showToast('บันทึกในเครื่องแล้ว (ตั้งค่าเชื่อม Google Sheet เพื่อส่งขึ้นคลาวด์)', 'success');
+      return true;
+    }
+
+    els.submitBtn.disabled = true;
+    els.submitBtn.textContent = 'กำลังบันทึก...';
+    try {
+      const res = await fetch(state.gasUrl, {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify(payload)
+      });
+      const data = await res.json();
+      if (data.status === 'ok') {
+        state.reports.unshift(data.row || payload);
+        saveJson(STORAGE_KEYS.REPORTS, state.reports);
+        renderTable();
+        showToast('บันทึกลง Google Sheet สำเร็จ!', 'success');
+        return true;
+      }
+      throw new Error(data.message || 'Save failed');
+    } catch (err) {
+      console.error('Submit error:', err);
+      showToast('ส่งข้อมูลไป Google Sheet ไม่สำเร็จ: ' + err.message, 'error');
+      return false;
+    } finally {
+      els.submitBtn.disabled = false;
+      els.submitBtn.textContent = 'บันทึกข้อมูลลง Google Sheet';
+    }
+  }
+
+  // ============================================================
+  // Filtering, Table Rendering & KPIs
+  // ============================================================
+  function getFilteredReports() {
+    const from = els.filterDateFrom.value;
+    const to = els.filterDateTo.value;
+    const prob = els.filterProblem.value;
+    const query = els.filterSearch.value.trim().toLowerCase();
+
+    return state.reports.filter(row => {
+      const rowDate = String(row.date || '').slice(0, 10);
+      if (from && rowDate < from) return false;
+      if (to && rowDate > to) return false;
+      if (prob !== 'ALL' && row.problem !== prob) return false;
+      if (query) {
+        const hay = `${row.part} ${row.description} ${row.lotNumber} ${row.remark}`.toLowerCase();
+        if (!hay.includes(query)) return false;
+      }
+      return true;
+    });
+  }
+
+  function escapeHtml(str) {
+    return String(str ?? '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
+
+  function renderTable() {
+    const rows = getFilteredReports();
+
+    let totalQty = 0;
+    let reworkCount = 0;
+    let reworkQty = 0;
+    let scrapCount = 0;
+    let scrapQty = 0;
+
+    rows.forEach(r => {
+      const q = Number(r.qty) || 0;
+      totalQty += q;
+      if (r.problem === 'Rework') {
+        reworkCount++;
+        reworkQty += q;
+      } else if (r.problem === 'Scrap') {
+        scrapCount++;
+        scrapQty += q;
+      }
+    });
+
+    els.kpiTotalCount.textContent = rows.length.toLocaleString();
+    els.kpiTotalQty.textContent = totalQty.toLocaleString();
+    els.kpiRework.textContent = `${reworkCount.toLocaleString()} / ${reworkQty.toLocaleString()}`;
+    els.kpiScrap.textContent = `${scrapCount.toLocaleString()} / ${scrapQty.toLocaleString()}`;
+
+    if (rows.length === 0) {
+      els.reportTableBody.innerHTML = '<tr><td colspan="7" class="empty-cell">ยังไม่มีข้อมูล NG ที่ตรงกับตัวกรอง</td></tr>';
+      return;
+    }
+
+    els.reportTableBody.innerHTML = rows.map(r => {
+      const tagClass = r.problem === 'Scrap' ? 'tag-scrap' : 'tag-rework';
+      return `
+        <tr>
+          <td>${escapeHtml(r.date)}</td>
+          <td class="input-mono">${escapeHtml(r.part)}</td>
+          <td>${escapeHtml(r.description)}</td>
+          <td class="num">${(Number(r.qty) || 0).toLocaleString()}</td>
+          <td class="input-mono">${escapeHtml(r.lotNumber)}</td>
+          <td><span class="tag ${tagClass}">${escapeHtml(r.problem)}</span></td>
+          <td>${escapeHtml(r.remark)}</td>
+        </tr>
+      `;
+    }).join('');
+  }
+
+  // ============================================================
+  // Export Excel (.xlsx)
+  // ============================================================
+  function exportToExcel() {
+    if (typeof XLSX === 'undefined') {
+      showToast('กำลังโหลดไลบรารี Excel กรุณาลองใหม่อีกครั้ง', 'error');
+      return;
+    }
+
+    const rows = getFilteredReports();
+    if (rows.length === 0) {
+      showToast('ไม่มีข้อมูลสำหรับส่งออก Excel', 'error');
+      return;
+    }
+
+    const excelRows = rows.map(r => ({
+      'Date': r.date || '',
+      'Part': r.part || '',
+      'Description': r.description || '',
+      'QTY': Number(r.qty) || 0,
+      'Lot Number': r.lotNumber || '',
+      'Problem': r.problem || '',
+      'Remark': r.remark || ''
+    }));
+
+    const ws = XLSX.utils.json_to_sheet(excelRows);
+    ws['!cols'] = [
+      { wch: 13 }, // Date
+      { wch: 16 }, // Part
+      { wch: 30 }, // Description
+      { wch: 10 }, // QTY
+      { wch: 16 }, // Lot Number
+      { wch: 12 }, // Problem
+      { wch: 28 }  // Remark
+    ];
+
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, 'NG_Report');
+
+    const todayStr = new Date().toISOString().slice(0, 10);
+    XLSX.writeFile(wb, `NG_Report_${todayStr}.xlsx`);
+    showToast(`ส่งออกไฟล์ NG_Report_${todayStr}.xlsx สำเร็จ (${rows.length} รายการ)`, 'success');
+  }
+
+  // ============================================================
+  // Event Listeners
+  // ============================================================
+  els.parseScanBtn.addEventListener('click', () => applyParsedLabel(els.scanInput.value));
+  els.scanInput.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      applyParsedLabel(els.scanInput.value);
+    }
+  });
+
+  els.demoScanBtn.addEventListener('click', () => {
+    const sample = '6001ZZ00134*2026122101*11200*0001';
+    els.scanInput.value = sample;
+    applyParsedLabel(sample);
+  });
+
+  els.toggleCameraBtn.addEventListener('click', toggleCamera);
+
+  els.todayBtn.addEventListener('click', () => {
+    const now = new Date();
+    const localDate = new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+    els.dateInput.value = localDate;
+  });
+
+  els.partInput.addEventListener('input', () => {
+    const part = els.partInput.value.trim();
+    if (part && state.partMaster[part] && !els.descInput.value.trim()) {
+      els.descInput.value = state.partMaster[part];
+      els.descAutoBadge.classList.remove('hidden');
+    } else if (!part) {
+      els.descAutoBadge.classList.add('hidden');
+    }
+  });
+
+  els.ngForm.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const problemEl = els.ngForm.querySelector('input[name="problem"]:checked');
+
+    const payload = {
+      date: els.dateInput.value,
+      part: els.partInput.value.trim(),
+      description: els.descInput.value.trim(),
+      qty: Number(els.qtyInput.value),
+      lotNumber: els.lotInput.value.trim(),
+      problem: problemEl ? problemEl.value : '',
+      remark: els.remarkInput.value.trim()
+    };
+
+    if (!payload.date) {
+      showToast('กรุณาเลือกวันที่ (Date)', 'error');
+      els.dateInput.focus();
+      return;
+    }
+    if (!payload.part) {
+      showToast('กรุณากรอกรหัส Part', 'error');
+      els.partInput.focus();
+      return;
+    }
+    if (!payload.qty || payload.qty <= 0) {
+      showToast('กรุณาระบุจำนวน QTY ที่เป็นตัวเลขมากกว่า 0', 'error');
+      els.qtyInput.focus();
+      return;
+    }
+    if (!payload.lotNumber) {
+      showToast('กรุณากรอก Lot Number', 'error');
+      els.lotInput.focus();
+      return;
+    }
+    if (!payload.problem) {
+      showToast('กรุณาเลือกประเภทปัญหา (Rework หรือ Scrap)', 'error');
+      return;
+    }
+
+    const ok = await submitToGoogleSheet(payload);
+    if (ok) {
+      // Keep Date if user wants to enter multiple items for the same date, clear scan & item fields
+      els.scanInput.value = '';
+      els.partInput.value = '';
+      els.descInput.value = '';
+      els.descAutoBadge.classList.add('hidden');
+      els.qtyInput.value = '';
+      els.labelQtyHint.classList.add('hidden');
+      els.lotInput.value = '';
+      els.remarkInput.value = '';
+      els.scanFeedback.textContent = '';
+      els.ngForm.querySelectorAll('input[name="problem"]').forEach(r => { r.checked = false; });
+      els.scanInput.focus();
+    }
+  });
+
+  els.resetFormBtn.addEventListener('click', () => {
+    els.ngForm.reset();
+    els.scanInput.value = '';
+    els.descAutoBadge.classList.add('hidden');
+    els.labelQtyHint.classList.add('hidden');
+    els.scanFeedback.textContent = '';
+    els.scanInput.focus();
+  });
+
+  // Filters
+  [els.filterDateFrom, els.filterDateTo, els.filterProblem, els.filterSearch].forEach(el => {
+    el.addEventListener('input', renderTable);
+    el.addEventListener('change', renderTable);
+  });
+
+  els.clearFiltersBtn.addEventListener('click', () => {
+    els.filterDateFrom.value = '';
+    els.filterDateTo.value = '';
+    els.filterProblem.value = 'ALL';
+    els.filterSearch.value = '';
+    renderTable();
+  });
+
+  els.refreshBtn.addEventListener('click', fetchFromGoogleSheet);
+  els.exportExcelBtn.addEventListener('click', exportToExcel);
+
+  // Settings Modal
+  els.openSettingsBtn.addEventListener('click', () => {
+    els.gasUrlInput.value = state.gasUrl;
+    els.settingsModal.classList.remove('hidden');
+  });
+
+  document.querySelectorAll('[data-close-modal]').forEach(el => {
+    el.addEventListener('click', () => els.settingsModal.classList.add('hidden'));
+  });
+
+  els.saveSettingsBtn.addEventListener('click', () => {
+    const url = els.gasUrlInput.value.trim();
+    state.gasUrl = url;
+    localStorage.setItem(STORAGE_KEYS.GAS_URL, url);
+    updateConnectionUI();
+    els.settingsModal.classList.add('hidden');
+    if (url) {
+      fetchFromGoogleSheet();
+    } else {
+      showToast('เปลี่ยนเป็น Local Mode แล้ว');
+    }
+  });
+
+  els.copyGasBtn.addEventListener('click', async () => {
+    try {
+      const res = await fetch('Code.gs');
+      const code = await res.text();
+      await navigator.clipboard.writeText(code);
+      showToast('คัดลอกโค้ด Code.gs แล้ว!', 'success');
+    } catch {
+      showToast('กรุณาเปิดไฟล์ Code.gs ในโปรเจกต์เพื่อคัดลอก', 'error');
+    }
+  });
+
+  // Initialize
+  updateConnectionUI();
+  if (state.gasUrl) {
+    fetchFromGoogleSheet();
+  } else {
+    renderTable();
+  }
+})();

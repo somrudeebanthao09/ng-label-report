@@ -1,0 +1,301 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>NG Label Report System — Scan &amp; Export</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+Thai:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+  <!-- QR Code Camera Scanner -->
+  <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js" defer></script>
+  <!-- Excel (.xlsx) Export -->
+  <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js" defer></script>
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="container topbar-inner">
+      <div class="brand">
+        <div class="brand-icon" aria-hidden="true">NG</div>
+        <div>
+          <h1>NG Label Report System</h1>
+          <p class="subtitle">สแกน Label บันทึกลง Google Sheet &amp; ส่งออก Excel</p>
+        </div>
+      </div>
+
+      <div class="topbar-actions">
+        <div id="connectionBadge" class="status-pill status-local" title="สถานะการเชื่อมต่อ Google Sheet">
+          <span class="dot"></span>
+          <span id="connectionText">Local Mode (ยังไม่เชื่อม Sheet)</span>
+        </div>
+        <a
+          id="openSheetLink"
+          href="https://docs.google.com/spreadsheets/d/1y3cgvCEYSx5TUk90S1rq53eQ0UQBpg7IWwLLC13tyl4/edit"
+          target="_blank"
+          rel="noopener noreferrer"
+          class="btn btn-outline btn-sm"
+        >
+          เปิด Google Sheet
+        </a>
+        <button id="openSettingsBtn" type="button" class="btn btn-secondary btn-sm">
+          ตั้งค่าเชื่อม Sheet
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container main-grid">
+    <!-- Left Column: Scan & Form -->
+    <section class="card">
+      <div class="card-header">
+        <div>
+          <h2>1. สแกน Label (QR / Barcode)</h2>
+          <p class="muted">รองรับเครื่องสแกน USB/Bluetooth หรือเปิดกล้องมือถือสแกน</p>
+        </div>
+        <button id="demoScanBtn" type="button" class="btn btn-ghost btn-sm" title="ทดสอบด้วยข้อมูลตัวอย่างจาก Label">
+          ทดสอบสแกนตัวอย่าง
+        </button>
+      </div>
+
+      <div class="scan-box">
+        <label for="scanInput" class="label">
+          ช่องยิงสแกน / วางโค้ดจาก Label <span class="hint">(รูปแบบ: Part*Lot*QTY*Seq)</span>
+        </label>
+        <div class="scan-input-row">
+          <input
+            id="scanInput"
+            type="text"
+            class="input input-mono"
+            placeholder="เช่น 6001ZZ00134*2026122101*11200*0001"
+            autocomplete="off"
+          />
+          <button id="parseScanBtn" type="button" class="btn btn-primary">ดึงข้อมูล</button>
+        </div>
+
+        <div class="camera-controls">
+          <button id="toggleCameraBtn" type="button" class="btn btn-outline">
+            เปิดกล้องสแกน QR
+          </button>
+          <span id="scanFeedback" class="scan-feedback" aria-live="polite"></span>
+        </div>
+
+        <div id="qrReaderWrapper" class="qr-reader-wrapper hidden">
+          <div id="qrReader"></div>
+        </div>
+      </div>
+
+      <hr class="divider" />
+
+      <div class="card-header">
+        <div>
+          <h2>2. รายละเอียดงาน NG</h2>
+          <p class="muted">ตรวจสอบข้อมูลและเลือกประเภทปัญหา (Rework / Scrap)</p>
+        </div>
+      </div>
+
+      <form id="ngForm" class="ng-form" novalidate>
+        <div class="form-row two-col">
+          <div class="field">
+            <label for="dateInput" class="label">Date (วันที่) <span class="required">*</span></label>
+            <div class="date-row">
+              <input id="dateInput" type="date" class="input" required />
+              <button id="todayBtn" type="button" class="btn btn-ghost btn-sm">วันนี้</button>
+            </div>
+          </div>
+
+          <div class="field">
+            <label for="partInput" class="label">Part (รหัสชิ้นงาน) <span class="required">*</span></label>
+            <input id="partInput" type="text" class="input input-mono" placeholder="เช่น 6001ZZ00134" required />
+          </div>
+        </div>
+
+        <div class="field">
+          <label for="descInput" class="label">
+            Description (รายละเอียด)
+            <span id="descAutoBadge" class="badge-auto hidden">ดึงอัตโนมัติจาก Part Master</span>
+          </label>
+          <input id="descInput" type="text" class="input" placeholder="เช่น Terminal Lug&amp;Screw 25A Assy" />
+        </div>
+
+        <div class="form-row two-col">
+          <div class="field">
+            <label for="qtyInput" class="label">
+              QTY (จำนวน NG) <span class="required">*</span>
+              <span id="labelQtyHint" class="hint hidden"></span>
+            </label>
+            <input id="qtyInput" type="number" min="1" step="1" class="input" placeholder="ระบุจำนวน NG" required />
+          </div>
+
+          <div class="field">
+            <label for="lotInput" class="label">Lot Number <span class="required">*</span></label>
+            <input id="lotInput" type="text" class="input input-mono" placeholder="เช่น 2026122101" required />
+          </div>
+        </div>
+
+        <div class="field">
+          <span class="label">Problem (ประเภทปัญหา) <span class="required">*</span></span>
+          <div class="problem-toggle" role="radiogroup" aria-label="Problem Type">
+            <label class="problem-option problem-rework">
+              <input type="radio" name="problem" value="Rework" required />
+              <span class="problem-card">
+                <strong>Rework</strong>
+                <small>งานแก้ไข / ซ่อมแซมได้</small>
+              </span>
+            </label>
+            <label class="problem-option problem-scrap">
+              <input type="radio" name="problem" value="Scrap" required />
+              <span class="problem-card">
+                <strong>Scrap</strong>
+                <small>งานเสีย / ทิ้งทำลาย</small>
+              </span>
+            </label>
+          </div>
+        </div>
+
+        <div class="field">
+          <label for="remarkInput" class="label">Remark (หมายเหตุ)</label>
+          <textarea id="remarkInput" class="input textarea" rows="2" placeholder="ระบุอาการเสีย หรือหมายเหตุเพิ่มเติม (ถ้ามี)"></textarea>
+        </div>
+
+        <div class="form-actions">
+          <button id="submitBtn" type="submit" class="btn btn-primary btn-lg">
+            บันทึกข้อมูลลง Google Sheet
+          </button>
+          <button id="resetFormBtn" type="button" class="btn btn-ghost">ล้างฟอร์ม</button>
+        </div>
+      </form>
+    </section>
+
+    <!-- Right Column: Summary, Table & Excel Export -->
+    <section class="card">
+      <div class="card-header">
+        <div>
+          <h2>3. รายการ NG &amp; ส่งออก Excel</h2>
+          <p class="muted">ดูข้อมูลที่บันทึก กรองตามวันที่/ประเภท และดาวน์โหลดเป็นไฟล์ .xlsx</p>
+        </div>
+        <div class="header-btns">
+          <button id="refreshBtn" type="button" class="btn btn-secondary btn-sm">รีเฟรชข้อมูล</button>
+          <button id="exportExcelBtn" type="button" class="btn btn-success btn-sm">
+            Export Excel (.xlsx)
+          </button>
+        </div>
+      </div>
+
+      <div class="kpi-grid">
+        <div class="kpi-card">
+          <span class="kpi-label">รายการทั้งหมด</span>
+          <strong id="kpiTotalCount" class="kpi-value">0</strong>
+        </div>
+        <div class="kpi-card">
+          <span class="kpi-label">จำนวน NG รวม</span>
+          <strong id="kpiTotalQty" class="kpi-value">0</strong>
+        </div>
+        <div class="kpi-card kpi-rework">
+          <span class="kpi-label">Rework (รายการ / QTY)</span>
+          <strong id="kpiRework" class="kpi-value">0 / 0</strong>
+        </div>
+        <div class="kpi-card kpi-scrap">
+          <span class="kpi-label">Scrap (รายการ / QTY)</span>
+          <strong id="kpiScrap" class="kpi-value">0 / 0</strong>
+        </div>
+      </div>
+
+      <div class="filters-bar">
+        <div class="filter-item">
+          <label for="filterDateFrom" class="label-sm">ตั้งแต่วันที่</label>
+          <input id="filterDateFrom" type="date" class="input input-sm" />
+        </div>
+        <div class="filter-item">
+          <label for="filterDateTo" class="label-sm">ถึงวันที่</label>
+          <input id="filterDateTo" type="date" class="input input-sm" />
+        </div>
+        <div class="filter-item">
+          <label for="filterProblem" class="label-sm">Problem</label>
+          <select id="filterProblem" class="input input-sm">
+            <option value="ALL">ทั้งหมด (All)</option>
+            <option value="Rework">Rework</option>
+            <option value="Scrap">Scrap</option>
+          </select>
+        </div>
+        <div class="filter-item filter-search">
+          <label for="filterSearch" class="label-sm">ค้นหา Part / Lot / Desc</label>
+          <input id="filterSearch" type="text" class="input input-sm" placeholder="พิมพ์คำค้นหา..." />
+        </div>
+        <button id="clearFiltersBtn" type="button" class="btn btn-ghost btn-sm">ล้างตัวกรอง</button>
+      </div>
+
+      <div class="table-wrap">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Date</th>
+              <th>Part</th>
+              <th>Description</th>
+              <th class="num">QTY</th>
+              <th>Lot Number</th>
+              <th>Problem</th>
+              <th>Remark</th>
+            </tr>
+          </thead>
+          <tbody id="reportTableBody">
+            <tr>
+              <td colspan="7" class="empty-cell">ยังไม่มีข้อมูล NG</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <!-- Toast Notification -->
+  <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+
+  <!-- Settings Modal -->
+  <div id="settingsModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
+    <div class="modal-backdrop" data-close-modal></div>
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3 id="settingsTitle">ตั้งค่าเชื่อมต่อ Google Sheet</h3>
+        <button type="button" class="btn btn-ghost btn-sm" data-close-modal>ปิด</button>
+      </div>
+      <div class="modal-body">
+        <p class="muted">
+          ระบบได้สร้าง Google Sheet ชื่อ <strong>NG Report System</strong> ไว้ให้แล้ว
+          เพื่อความปลอดภัยและให้ทุกคนในทีมสแกนส่งข้อมูลเข้า Sheet ได้โดยไม่ต้องล็อกอินซ้ำ ให้วางโค้ด <code>Code.gs</code> ลงใน Apps Script แล้วนำ Web App URL มาใส่ด้านล่าง:
+        </p>
+
+        <ol class="setup-steps">
+          <li>
+            เปิด Google Sheet:
+            <a href="https://docs.google.com/spreadsheets/d/1y3cgvCEYSx5TUk90S1rq53eQ0UQBpg7IWwLLC13tyl4/edit" target="_blank" rel="noopener noreferrer">
+              NG Report System
+            </a>
+          </li>
+          <li>ไปที่เมนู <strong>Extensions &gt; Apps Script</strong></li>
+          <li>
+            คัดลอกโค้ด <code>Code.gs</code> ด้านล่างไปวางทับโค้ดเดิม แล้วกด Save
+            <button id="copyGasBtn" type="button" class="btn btn-outline btn-xs">คัดลอกโค้ด Code.gs</button>
+          </li>
+          <li>กด <strong>Deploy &gt; New deployment &gt; Web app</strong> (Execute as: <strong>Me</strong>, Who has access: <strong>Anyone</strong>)</li>
+          <li>นำ Web App URL (ลงท้ายด้วย <code>/exec</code>) มาวางที่นี่:</li>
+        </ol>
+
+        <div class="field">
+          <label for="gasUrlInput" class="label">Google Apps Script Web App URL</label>
+          <input
+            id="gasUrlInput"
+            type="url"
+            class="input input-mono"
+            placeholder="https://script.google.com/macros/s/.../exec"
+          />
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button id="saveSettingsBtn" type="button" class="btn btn-primary">บันทึกและเชื่อมต่อ</button>
+      </div>
+    </div>
+  </div>
+</body>
+</html>

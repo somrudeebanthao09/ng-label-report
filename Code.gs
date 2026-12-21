@@ -1,0 +1,162 @@
+// ============================================================
+// Google Apps Script สำหรับระบบ NG Label Report
+// วิธีติดตั้ง:
+// 1. เปิด Google Sheet: NG Report System
+// 2. ไปที่เมนู Extensions (ส่วนขยาย) > Apps Script
+// 3. ลบโค้ดเดิมออกทั้งหมด แล้ววางโค้ดนี้ลงไป กด Save
+// 4. กด Deploy > New deployment > เลือก Type: Web app
+//    - Execute as: Me
+//    - Who has access: Anyone
+// 5. กด Deploy แล้วคัดลอก Web App URL ไปวางในหน้าตั้งค่าของเว็บ
+// ============================================================
+
+const SHEET_REPORTS = 'NG_Reports';
+const SHEET_PART_MASTER = 'Part_Master';
+
+function doGet(e) {
+  try {
+    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    const reportSheet = getOrCreateSheet(ss, SHEET_REPORTS, [
+      'Date', 'Part', 'Description', 'QTY', 'Lot Number', 'Problem', 'Remark', 'Recorded At'
+    ]);
+    const masterSheet = getOrCreateSheet(ss, SHEET_PART_MASTER, [
+      'Part', 'Description', 'Specification'
+    ]);
+
+    const reports = readReports(reportSheet);
+    const partMaster = readPartMaster(masterSheet);
+
+    return jsonResponse({
+      status: 'ok',
+      reports: reports,
+      partMaster: partMaster
+    });
+  } catch (err) {
+    return jsonResponse({ status: 'error', message: err.toString() });
+  }
+}
+
+function doPost(e) {
+  try {
+    const raw = e.postData && e.postData.contents ? e.postData.contents : '{}';
+    const data = JSON.parse(raw);
+
+    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    const reportSheet = getOrCreateSheet(ss, SHEET_REPORTS, [
+      'Date', 'Part', 'Description', 'QTY', 'Lot Number', 'Problem', 'Remark', 'Recorded At'
+    ]);
+    const masterSheet = getOrCreateSheet(ss, SHEET_PART_MASTER, [
+      'Part', 'Description', 'Specification'
+    ]);
+
+    const dateVal = data.date || '';
+    const partVal = String(data.part || '').trim();
+    const descVal = String(data.description || '').trim();
+    const qtyVal = Number(data.qty) || 0;
+    const lotVal = String(data.lotNumber || '').trim();
+    const problemVal = String(data.problem || '').trim();
+    const remarkVal = String(data.remark || '').trim();
+    const recordedAt = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyy-MM-dd HH:mm:ss');
+
+    if (!partVal || !lotVal || !problemVal || qtyVal <= 0) {
+      return jsonResponse({ status: 'error', message: 'Missing required fields' });
+    }
+
+    reportSheet.appendRow([
+      dateVal,
+      partVal,
+      descVal,
+      qtyVal,
+      lotVal,
+      problemVal,
+      remarkVal,
+      recordedAt
+    ]);
+
+    // Auto-save new Part -> Description into Part_Master for future auto-fill
+    if (partVal && descVal) {
+      upsertPartMaster(masterSheet, partVal, descVal);
+    }
+
+    return jsonResponse({
+      status: 'ok',
+      message: 'Saved successfully',
+      row: {
+        date: dateVal,
+        part: partVal,
+        description: descVal,
+        qty: qtyVal,
+        lotNumber: lotVal,
+        problem: problemVal,
+        remark: remarkVal,
+        recordedAt: recordedAt
+      }
+    });
+  } catch (err) {
+    return jsonResponse({ status: 'error', message: err.toString() });
+  }
+}
+
+function getOrCreateSheet(ss, name, headers) {
+  let sheet = ss.getSheetByName(name);
+  if (!sheet) {
+    sheet = ss.insertSheet(name);
+    sheet.appendRow(headers);
+  } else if (sheet.getLastRow() === 0) {
+    sheet.appendRow(headers);
+  }
+  return sheet;
+}
+
+function readReports(sheet) {
+  const lastRow = sheet.getLastRow();
+  if (lastRow <= 1) return [];
+  const values = sheet.getRange(2, 1, lastRow - 1, 8).getDisplayValues();
+  return values
+    .filter(r => r[1] || r[4]) // has Part or Lot Number
+    .map(r => ({
+      date: r[0],
+      part: r[1],
+      description: r[2],
+      qty: Number(r[3]) || 0,
+      lotNumber: r[4],
+      problem: r[5],
+      remark: r[6],
+      recordedAt: r[7]
+    }))
+    .reverse(); // newest first
+}
+
+function readPartMaster(sheet) {
+  const lastRow = sheet.getLastRow();
+  const map = {};
+  if (lastRow <= 1) return map;
+  const values = sheet.getRange(2, 1, lastRow - 1, 3).getDisplayValues();
+  values.forEach(r => {
+    const part = String(r[0] || '').trim();
+    const desc = String(r[1] || '').trim();
+    if (part) {
+      map[part] = desc;
+    }
+  });
+  return map;
+}
+
+function upsertPartMaster(sheet, part, desc) {
+  const lastRow = sheet.getLastRow();
+  if (lastRow > 1) {
+    const parts = sheet.getRange(2, 1, lastRow - 1, 1).getDisplayValues();
+    for (let i = 0; i < parts.length; i++) {
+      if (String(parts[i][0]).trim() === part) {
+        return; // already exists
+      }
+    }
+  }
+  sheet.appendRow([part, desc, '']);
+}
+
+function jsonResponse(obj) {
+  return ContentService
+    .createTextOutput(JSON.stringify(obj))
+    .setMimeType(ContentService.MimeType.JSON);
+}
